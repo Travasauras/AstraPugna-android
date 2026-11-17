@@ -131,7 +131,7 @@ const Sprite *unitSprite(int type) {
     static const Sprite rover = make(kRover, 1.35f);
     switch (type) {
         case T_WORKER: return &worker;
-        case T_MARINE: return &marine;
+        case T_GRUNT: return &marine;
         case T_SNIPER: return &sniper;
         case T_OFFICER: return &officer;
         case T_TANK: return &tank;

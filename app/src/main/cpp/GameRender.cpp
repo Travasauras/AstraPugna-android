@@ -112,19 +112,46 @@ void Game::drawBuildingShape(Draw2D &d, EType t, int owner, const Rectf &r, floa
     }
     float u = std::min(r.w, r.h);
     Vec2 c = r.center();
-    if (t == T_MINERAL) {
-        Color crystal = rgba(.3f, .8f, 1), light = rgba(.7f, .97f, 1), deep = rgba(.12f, .45f, .75f);
-        const Vec2 offs[3] = {{-0.28f, 0.1f}, {0.02f, -0.08f}, {0.3f, 0.12f}};
-        const float hs[3] = {0.55f, 0.75f, 0.5f};
+    if (t == T_ORE) {
+        // A cluster of rusty rock chunks flecked with metal.
+        Color rock = rgba(.55f, .36f, .24f), lit = rgba(.74f, .5f, .32f), dark = rgba(.3f, .19f, .13f);
+        Color fleck = rgba(1, .74f, .32f);
+        const Vec2 offs[3] = {{-0.27f, 0.08f}, {0.03f, -0.06f}, {0.3f, 0.12f}};
+        const float rs[3] = {0.36f, 0.46f, 0.32f};
         d.rect(r.x + u * 0.1f, r.y + r.h * 0.55f, r.w - u * 0.2f, r.h * 0.35f, rgba(0, 0, 0, .25f));
         for (int i = 0; i < 3; ++i) {
             Vec2 k = c + Vec2(offs[i].x * r.w, offs[i].y * r.h);
-            float w = r.w * 0.13f, h = r.h * hs[i];
-            Vec2 top = k + Vec2(0, -h * 0.6f), right = k + Vec2(w, 0), bot = k + Vec2(0, h * 0.4f), left = k + Vec2(-w, 0);
-            d.quad(top, right, bot, left, crystal);
-            d.tri(top, k, left, light);
-            d.tri(k, bot, right, deep);
+            float rad = r.h * rs[i];
+            d.polygon(k + Vec2(0, rad * 0.15f), rad, 6, 0.3f + i, dark);
+            d.polygon(k, rad, 6, 0.3f + i, rock);
+            d.polygon(k + Vec2(-rad * 0.2f, -rad * 0.25f), rad * 0.5f, 5, (float) i, lit);
+            d.rect(k.x + rad * 0.15f, k.y + rad * 0.05f, rad * 0.24f, rad * 0.24f, fleck);
+            d.rect(k.x - rad * 0.45f, k.y + rad * 0.3f, rad * 0.16f, rad * 0.16f, fleck);
         }
+        return;
+    }
+    if (t == T_OIL) {
+        // A tar-black seep with an oily sheen and a slow bubble.
+        Color stain = rgba(.17f, .14f, .12f), tar = rgba(.05f, .045f, .05f);
+        d.circle(c + Vec2(u * 0.08f, u * 0.06f), u * 0.48f, stain, 20);
+        d.circle(c + Vec2(-u * 0.26f, u * 0.24f), u * 0.2f, stain, 12);
+        d.circle(c, u * 0.38f, tar, 20);
+        d.circle(c + Vec2(u * 0.2f, -u * 0.18f), u * 0.2f, tar, 14);
+        d.circle(c + Vec2(-u * 0.12f, -u * 0.1f), u * 0.12f, rgba(.42f, .3f, .6f, .55f), 12);
+        d.circle(c + Vec2(-u * 0.05f, -u * 0.14f), u * 0.07f, rgba(.25f, .55f, .6f, .45f), 10);
+        float ph = std::fmod(realTime_ * 0.7f + c.x * 0.01f, 1.f);
+        d.ring(c + Vec2(u * 0.1f, u * 0.08f), u * (0.03f + 0.1f * ph), u * 0.02f, rgba(.35f, .32f, .36f, 1 - ph), 12);
+        return;
+    }
+    if (t == T_BUNKER) {
+        // Low concrete pillbox with firing slits.
+        Color concrete = flash > 0 ? mix(rgba(.52f, .5f, .44f), kWhite, 0.5f) : rgba(.52f, .5f, .44f);
+        d.polygon(c + Vec2(u * 0.05f, u * 0.07f), u * 0.5f, 8, kPi / 8, rgba(0, 0, 0, .35f));
+        d.polygon(c, u * 0.5f, 8, kPi / 8, shade(concrete, 0.75f));
+        d.polygon(c, u * 0.42f, 8, kPi / 8, concrete);
+        d.rect(c.x - u * 0.3f, c.y - u * 0.2f, u * 0.6f, u * 0.08f, rgba(.08f, .08f, .09f));
+        d.rect(c.x - u * 0.3f, c.y + u * 0.12f, u * 0.6f, u * 0.08f, rgba(.08f, .08f, .09f));
+        d.rect(c.x - u * 0.12f, c.y - u * 0.06f, u * 0.24f, u * 0.12f, tc);
         return;
     }
     if (t == T_TURRET) {
@@ -153,7 +180,7 @@ void Game::drawBuildingShape(Draw2D &d, EType t, int owner, const Rectf &r, floa
             for (auto p: corners) d.circle(p, u * 0.045f, tc, 8);
             break;
         }
-        case T_DEPOT: {
+        case T_STORAGE: {
             float in = u * 0.16f;
             d.rect(r.x + in, r.y + in, r.w - 2 * in, r.h - 2 * in, dark);
             d.line({r.x + in, r.y + r.h - in}, {r.x + r.w - in, r.y + in}, u * 0.12f, tc);
@@ -179,6 +206,35 @@ void Game::drawBuildingShape(Draw2D &d, EType t, int owner, const Rectf &r, floa
             d.circle({r.x + u * 0.2f, r.y + u * 0.2f}, u * 0.07f, rgba(.35f, .33f, .3f), 10);
             d.circle({r.x + u * 0.46f, r.y + u * 0.2f}, u * 0.11f, edge, 12);
             d.circle({r.x + u * 0.46f, r.y + u * 0.2f}, u * 0.07f, rgba(.35f, .33f, .3f), 10);
+            break;
+        }
+        case T_SMELTER: {
+            // Furnace with a glowing mouth on the left, smokestack on the right.
+            float glow = 0.75f + 0.25f * std::sin(realTime_ * 4 + c.x);
+            d.rect(r.x + u * 0.12f, r.y + u * 0.12f, r.w * 0.5f, r.h - u * 0.24f, dark);
+            d.rect(r.x + u * 0.22f, r.y + r.h * 0.45f, r.w * 0.5f - u * 0.2f, r.h * 0.35f,
+                   rgba(1, .1f + .45f * glow, .1f));
+            d.rect(r.x + r.w * 0.62f, r.y + u * 0.12f, r.w * 0.3f, u * 0.14f, tc);
+            Vec2 stack{r.x + r.w * 0.78f, c.y + u * 0.08f};
+            d.circle(stack, u * 0.24f, edge, 12);
+            d.circle(stack, u * 0.16f, rgba(.15f, .15f, .17f), 12);
+            break;
+        }
+        case T_REFINERY: {
+            // Two storage tanks and a pumpjack nodding over the well.
+            const Vec2 tanks[2] = {{r.x + r.w * 0.28f, r.y + r.h * 0.3f}, {r.x + r.w * 0.72f, r.y + r.h * 0.3f}};
+            for (Vec2 tk: tanks) {
+                d.circle(tk, u * 0.19f, edge, 16);
+                d.circle(tk, u * 0.16f, rgba(.55f, .57f, .6f), 16);
+                d.circle(tk, u * 0.08f, tc, 12);
+            }
+            Vec2 piv{c.x, r.y + r.h * 0.7f};
+            d.rect(piv.x - u * 0.04f, piv.y, u * 0.08f, r.h * 0.22f, dark);
+            Vec2 dir = fromAngle(std::sin(realTime_ * 2.2f + c.x) * 0.35f);
+            d.line(piv - dir * (u * 0.32f), piv + dir * (u * 0.32f), u * 0.07f, rgba(.95f, .75f, .2f));
+            Vec2 head = piv + dir * (u * 0.32f);
+            d.rect(head.x - u * 0.06f, head.y - u * 0.02f, u * 0.12f, u * 0.12f, dark);
+            d.circle(piv, u * 0.05f, edge, 8);
             break;
         }
         default:
@@ -258,11 +314,11 @@ void Game::renderWorld(Draw2D &d) {
     std::vector<bool> selected(ents_.size(), false);
     for (int id: sel_) selected[id] = true;
 
-    // Minerals and buildings
+    // Deposits and buildings
     for (int id: live_) {
         const Entity &e = ents_[id];
         if (!e.alive || !isBuilding(e) || !inView(e.pos, 4 * TILE)) continue;
-        if (e.type == T_MINERAL && vis_[idx(e.tx, e.ty)] == 0) continue;
+        if (isDeposit(e.type) && (e.cover >= 0 || vis_[idx(e.tx, e.ty)] == 0)) continue;
         if (e.owner == ENEMY && !e.seen) continue;
         const TypeDef &td = kTypes[e.type];
         Rectf r{e.tx * TILE + 2, e.ty * TILE + 2, td.tilesW * TILE - 4, td.tilesH * TILE - 4};
@@ -270,10 +326,12 @@ void Game::renderWorld(Draw2D &d) {
             Color sc = e.owner == PLAYER ? rgba(.3f, 1, .4f) : (e.owner == ENEMY ? rgba(1, .3f, .25f) : rgba(1, 1, .5f));
             d.rectOutline(r.x - 5, r.y - 5, r.w + 10, r.h + 10, 2.5f, sc);
         }
-        if (e.type == T_MINERAL) {
+        if (e.type == T_ORE) {
             float frac = 0.55f + 0.45f * std::min(1.f, e.amount / 1500.f);
             Rectf rr{r.x + r.w * (1 - frac) * 0.5f, r.y + r.h * (1 - frac), r.w * frac, r.h * frac};
-            drawBuildingShape(d, T_MINERAL, NEUTRAL, rr, 0, 0);
+            drawBuildingShape(d, T_ORE, NEUTRAL, rr, 0, 0);
+        } else if (e.type == T_OIL) {
+            drawBuildingShape(d, T_OIL, NEUTRAL, r, 0, 0);
         } else if (!e.complete) {
             Color tc = teamColor(e.owner);
             d.rect(r, rgba(.12f, .13f, .15f, .85f));
@@ -283,6 +341,22 @@ void Game::renderWorld(Draw2D &d) {
             d.rectOutline(r, 2, tc);
         } else {
             drawBuildingShape(d, e.type, e.owner, r, e.facing, e.flash);
+            if (e.type == T_BUNKER && (e.owner == PLAYER || !e.passengers.empty())) {
+                float pw = 6, gap = 2, w = kTransportSlots * pw + (kTransportSlots - 1) * gap;
+                float x = e.pos.x - w * 0.5f, y = r.y + r.h - 4;
+                for (int i = 0; i < kTransportSlots; ++i) {
+                    float px = x + i * (pw + gap);
+                    d.rect(px - 1, y - 1, pw + 2, pw + 2, rgba(0, 0, 0, .7f));
+                    if (i < (int) e.passengers.size()) d.rect(px, y, pw, pw, teamColor(e.owner));
+                }
+            }
+            if (e.type == T_BUNKER) {
+                // Fortification chevrons in the corner.
+                for (int i = 0; i < e.level; ++i) {
+                    Vec2 p{r.x + 8 + i * 9.f, r.y + 6};
+                    d.tri(p, p + Vec2(4, 5), p + Vec2(-4, 5), rgba(1, .85f, .3f));
+                }
+            }
         }
     }
 
@@ -379,9 +453,10 @@ void Game::renderWorld(Draw2D &d) {
         int tx, ty;
         placementTile(placePos_, tx, ty);
         bool ok = canPlace(placeType_, tx, ty, PLAYER);
+        bool onDeposit = depositFor(placeType_) != T_COUNT;
         for (int y = ty; y < ty + td.tilesH; ++y) {
             for (int x = tx; x < tx + td.tilesW; ++x) {
-                bool free = inMap(x, y) && !blocked(x, y) && vis_[idx(x, y)] != 0;
+                bool free = onDeposit || (inMap(x, y) && !blocked(x, y) && vis_[idx(x, y)] != 0);
                 d.rect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2,
                        free && ok ? rgba(.2f, 1, .3f, .35f) : rgba(1, .2f, .2f, .4f));
             }
@@ -394,19 +469,21 @@ void Game::renderWorld(Draw2D &d) {
     // Health bars & progress
     for (int id: live_) {
         const Entity &e = ents_[id];
-        if (!e.alive || e.type == T_MINERAL || inside(e) || !inView(e.pos, 4 * TILE)) continue;
+        if (!e.alive || isDeposit(e.type) || inside(e) || !inView(e.pos, 4 * TILE)) continue;
         bool vis = e.owner == PLAYER || visibleToPlayer(e);
         if (!vis) continue;
         const TypeDef &td = kTypes[e.type];
-        bool show = selected[id] || e.hp < td.hp - 0.01f || !e.complete;
+        bool show = selected[id] || e.hp < maxHp(e) - 0.01f || !e.complete;
         if (!show) continue;
         float hx, hy;
         halfExtents(e, hx, hy);
         float w = isBuilding(e) ? hx * 1.6f : std::max(20.f, hx * 2.4f);
         Vec2 top{e.pos.x, e.pos.y - hy - 8};
-        drawHealthBar(d, top, w, e.hp / td.hp, isBuilding(e) ? 5 : 3.5f);
-        if (isBuilding(e) && (!e.complete || !e.queue.empty()) && e.owner == PLAYER) {
-            float prog = !e.complete ? e.progress : e.trainT / kTypes[e.queue.front()].buildTime;
+        drawHealthBar(d, top, w, e.hp / maxHp(e), isBuilding(e) ? 5 : 3.5f);
+        if (isBuilding(e) && (!e.complete || !e.queue.empty() || e.upgrading) && e.owner == PLAYER) {
+            float prog = !e.complete ? e.progress
+                                     : (e.upgrading ? e.trainT / kFortifyTime
+                                                    : e.trainT / kTypes[e.queue.front()].buildTime);
             d.rect(top.x - w * 0.5f, top.y + 8, w, 4, rgba(0, 0, 0, .8f));
             d.rect(top.x - w * 0.5f, top.y + 8, w * clampf(prog, 0, 1), 4, rgba(.4f, .8f, 1));
         }
@@ -457,12 +534,20 @@ void Game::renderHud(Draw2D &d) {
     d.rect(0, 0, screenW_, topH_, rgba(.05f, .06f, .08f, .92f));
     d.rect(0, topH_ - 2 * u, screenW_, 2 * u, accent);
     float tp = 2.8f * u, ty = (topH_ - 7 * tp) * 0.5f;
+    // Ore: a rusty chunk. Fuel: an amber drop.
     Vec2 mi{22 * u, topH_ * 0.5f};
-    d.polygon(mi, 10 * u, 4, 0, rgba(.3f, .8f, 1));
-    d.tri(mi + Vec2(0, -10 * u), mi, mi + Vec2(-10 * u, 0), rgba(.75f, .97f, 1));
-    d.text(std::to_string(minerals_[PLAYER]), 40 * u, ty, tp, kWhite);
+    d.polygon(mi, 10 * u, 6, 0.3f, rgba(.55f, .36f, .24f));
+    d.polygon(mi + Vec2(-2 * u, -3 * u), 5 * u, 5, 0, rgba(.74f, .5f, .32f));
+    d.rect(mi.x + 2 * u, mi.y + 1 * u, 3 * u, 3 * u, rgba(1, .74f, .32f));
+    d.text(std::to_string(ore_[PLAYER]), 40 * u, ty, tp, kWhite);
+    Vec2 fi{152 * u, topH_ * 0.5f + 3 * u};
+    Color fuelCol = rgba(1, .72f, .2f);
+    d.circle(fi, 7 * u, fuelCol, 14);
+    d.tri(fi + Vec2(-6.2f * u, -3 * u), fi + Vec2(0, -14 * u), fi + Vec2(6.2f * u, -3 * u), fuelCol);
+    d.circle(fi + Vec2(-2.5f * u, 1 * u), 2 * u, rgba(1, .92f, .65f), 8);
+    d.text(std::to_string(fuel_[PLAYER]), 168 * u, ty, tp, kWhite);
 
-    float sx = 180 * u;
+    float sx = 290 * u;
     bool capped = supplyUsed_[PLAYER] >= supplyCap_[PLAYER];
     Color supCol = capped ? rgba(1, .35f, .3f) : rgba(.45f, .95f, .5f);
     d.rect(sx - 10 * u, topH_ * 0.5f - 2 * u, 20 * u, 12 * u, supCol);
@@ -470,7 +555,7 @@ void Game::renderHud(Draw2D &d) {
     d.text(std::to_string(supplyUsed_[PLAYER]) + "/" + std::to_string(supplyCap_[PLAYER]), sx + 20 * u, ty, tp,
            capped ? rgba(1, .45f, .4f) : kWhite);
 
-    d.text(clockText(gameTime_), 350 * u, ty, tp, rgba(.75f, .8f, .9f));
+    d.text(clockText(gameTime_), 460 * u, ty, tp, rgba(.75f, .8f, .9f));
 
     if (msgT_ > 0) {
         float a = std::min(1.f, msgT_ / 0.5f);
@@ -486,7 +571,7 @@ void Game::renderHud(Draw2D &d) {
         d.textCentered("ATTACK: TAP AN ENEMY OR A LOCATION", screenW_ * 0.5f, panelY_ - 26 * u, 2 * u,
                        rgba(1, .6f, .5f, .9f));
     } else if (mode_ == MODE_BOARD) {
-        d.textCentered("BOARD: TAP ONE OF YOUR TANKS OR ROVERS", screenW_ * 0.5f, panelY_ - 26 * u, 2 * u,
+        d.textCentered("BOARD: TAP ONE OF YOUR TANKS, ROVERS OR BUNKERS", screenW_ * 0.5f, panelY_ - 26 * u, 2 * u,
                        rgba(.5f, 1, .6f, .9f));
     }
 
@@ -517,13 +602,35 @@ void Game::renderHud(Draw2D &d) {
             d.textCentered(b.label, b.r.x + b.r.w * 0.5f, b.r.y + (b.r.h - 7 * px) * 0.5f, px, txt);
             continue;
         }
-        Vec2 ic{b.r.x + b.r.w * 0.5f, b.r.y + b.r.h * 0.3f};
-        float is = b.r.h * 0.38f;
+        Vec2 ic{b.r.x + b.r.w * 0.5f, b.r.y + b.r.h * 0.26f};
+        float is = b.r.h * 0.34f;
         switch (b.action) {
             case A_TRAIN:
             case A_BUILD:
+            case A_FORTIFY:
                 drawIcon(d, b.param, PLAYER, ic, is);
+                if (b.action == A_FORTIFY) {
+                    Color c = rgba(1, .85f, .3f);
+                    Vec2 a = ic + Vec2(is * 0.7f, 0);
+                    d.tri(a + Vec2(0, -is * 0.4f), a + Vec2(is * 0.25f, -is * 0.05f), a + Vec2(-is * 0.25f, -is * 0.05f), c);
+                    d.rect(a.x - 2 * u, a.y - is * 0.05f, 4 * u, is * 0.4f, c);
+                }
                 break;
+            case A_CATEGORY:
+                if (b.param != T_COUNT) {
+                    drawIcon(d, b.param, PLAYER, ic, is);
+                } else {
+                    Color c = b.enabled ? rgba(.5f, .9f, 1) : rgba(.35f, .38f, .45f);
+                    d.tri(ic + Vec2(0, -is * 0.5f), ic + Vec2(is * 0.4f, 0), ic + Vec2(-is * 0.4f, 0), c);
+                    d.rect(ic.x - is * 0.15f, ic.y, is * 0.3f, is * 0.45f, c);
+                }
+                break;
+            case A_BACK: {
+                Color c = rgba(.5f, .9f, 1);
+                d.tri(ic + Vec2(-is * 0.5f, 0), ic + Vec2(0, -is * 0.4f), ic + Vec2(0, is * 0.4f), c);
+                d.rect(ic.x, ic.y - is * 0.15f, is * 0.45f, is * 0.3f, c);
+                break;
+            }
             case A_STOP:
                 d.rect(ic.x - is * 0.3f, ic.y - is * 0.3f, is * 0.6f, is * 0.6f, rgba(.9f, .3f, .25f));
                 break;
@@ -557,9 +664,9 @@ void Game::renderHud(Draw2D &d) {
             default:
                 break;
         }
-        float lpx = std::min(1.9f * u, (b.r.w - 8 * u) / (b.label.size() * 6.f));
-        float spx = b.sub.empty() ? 0 : std::min(1.6f * u, (b.r.w - 8 * u) / (b.sub.size() * 6.f));
-        float ly = b.r.y + b.r.h * 0.56f;
+        float lpx = std::min(1.6f * u, (b.r.w - 8 * u) / (b.label.size() * 6.f));
+        float spx = b.sub.empty() ? 0 : std::min(1.4f * u, (b.r.w - 8 * u) / (b.sub.size() * 6.f));
+        float ly = b.r.y + b.r.h * 0.5f;
         if (b.sub.empty()) ly += 4 * u;
         d.textCentered(b.label, b.r.x + b.r.w * 0.5f, ly, lpx, txt);
         if (!b.sub.empty()) {
@@ -595,10 +702,12 @@ void Game::renderMinimap(Draw2D &d) {
         const Entity &e = ents_[id];
         if (!e.alive) continue;
         if (isBuilding(e)) {
-            if (e.type == T_MINERAL && vis_[idx(e.tx, e.ty)] == 0) continue;
+            if (isDeposit(e.type) && (e.cover >= 0 || vis_[idx(e.tx, e.ty)] == 0)) continue;
             if (e.owner == ENEMY && !e.seen) continue;
             const TypeDef &td = kTypes[e.type];
-            d.rect(m.x + e.tx * sx, m.y + e.ty * sy, td.tilesW * sx, td.tilesH * sy, teamColor(e.owner));
+            Color c = e.type == T_ORE ? rgba(.85f, .55f, .3f)
+                                      : (e.type == T_OIL ? rgba(.6f, .5f, .75f) : teamColor(e.owner));
+            d.rect(m.x + e.tx * sx, m.y + e.ty * sy, td.tilesW * sx, td.tilesH * sy, c);
         } else {
             if (inside(e) || (e.owner != PLAYER && !visibleToPlayer(e))) continue;
             d.rect(m.x + e.pos.x / TILE * sx - dot * 0.5f, m.y + e.pos.y / TILE * sy - dot * 0.5f, dot, dot,
@@ -643,12 +752,18 @@ void Game::renderSelectionInfo(Draw2D &d) {
         float tx = r.x + pad * 2 + iconS, tyy = r.y + 36 * u, tw = r.w - (tx - r.x) - pad;
         Color dim = rgba(.7f, .75f, .85f);
 
-        if (e.type == T_MINERAL) {
-            d.text("REMAINING: " + std::to_string(e.amount), tx, tyy, px, rgba(.5f, .9f, 1));
+        if (e.type == T_ORE) {
+            d.text("ORE LEFT: " + std::to_string(e.amount), tx, tyy, px, rgba(1, .7f, .4f));
+            d.text("BUILD A SMELTER ON IT FOR +60% ORE", tx, tyy + 24 * u, 1.5f * u, dim);
             return;
         }
-        drawHealthBar(d, {tx + tw * 0.5f, tyy}, tw, e.hp / td.hp, 8 * u);
-        d.text("HP " + std::to_string((int) std::ceil(e.hp)) + "/" + std::to_string((int) td.hp), tx,
+        if (e.type == T_OIL) {
+            d.text("OIL LEFT: " + std::to_string(e.amount), tx, tyy, px, rgba(1, .72f, .2f));
+            d.text("BUILD AN OIL REFINERY ON IT FOR FUEL", tx, tyy + 24 * u, 1.5f * u, dim);
+            return;
+        }
+        drawHealthBar(d, {tx + tw * 0.5f, tyy}, tw, e.hp / maxHp(e), 8 * u);
+        d.text("HP " + std::to_string((int) std::ceil(e.hp)) + "/" + std::to_string((int) maxHp(e)), tx,
                tyy + 16 * u, px, dim);
         float ly = tyy + 40 * u;
         if (!td.building) {
@@ -665,7 +780,7 @@ void Game::renderSelectionInfo(Draw2D &d) {
                 case O_ATTACK_MOVE: status = e.target >= 0 ? "ENGAGING" : "ATTACK MOVING"; break;
                 case O_ATTACK: status = "ATTACKING"; break;
                 case O_HOLD: status = "HOLDING POSITION"; break;
-                case O_GATHER: status = "GATHERING MINERALS"; break;
+                case O_GATHER: status = "MINING ORE"; break;
                 case O_RETURN: status = "RETURNING CARGO"; break;
                 case O_BUILD: status = "GOING TO BUILD SITE"; break;
                 case O_CONSTRUCT: status = "CONSTRUCTING"; break;
@@ -695,7 +810,35 @@ void Game::renderSelectionInfo(Draw2D &d) {
             d.text("PROVIDES " + std::to_string(td.supplyProvided) + " SUPPLY", tx, ly, 1.7f * u, dim);
             ly += 22 * u;
         }
-        if (td.damage > 0) {
+        if (const Entity *dep = ent(e.deposit)) {
+            if (e.type == T_SMELTER) {
+                d.text("ORE LEFT " + std::to_string(dep->amount) + " - MINED HERE YIELDS +60%", tx, ly, 1.6f * u,
+                       rgba(1, .7f, .4f));
+            } else if (dep->amount > 0) {
+                d.text("PUMPING FUEL - " + std::to_string(dep->amount) + " OIL LEFT", tx, ly, 1.6f * u,
+                       rgba(1, .72f, .2f));
+            } else {
+                d.text("OIL DEPLETED", tx, ly, 1.6f * u, rgba(1, .45f, .4f));
+            }
+            ly += 22 * u;
+        }
+        if (e.type == T_BUNKER) {
+            int n = (int) e.passengers.size();
+            d.text("LEVEL " + std::to_string(e.level) + "/" + std::to_string(kBunkerMaxLevel) + "  ARMOR " +
+                   std::to_string((int) armorOf(e)) + "  RANGE " + std::to_string((int) (td.range / TILE)),
+                   tx, ly, 1.7f * u, dim);
+            ly += 22 * u;
+            std::string fire = n == 0 ? "EMPTY - SEND SOLDIERS IN TO FIRE"
+                                      : "DMG " + std::to_string((int) td.damage) + " X " + std::to_string(n) +
+                                        " INSIDE = " + std::to_string((int) td.damage * n);
+            d.text(fire, tx, ly, 1.6f * u, n == 0 ? rgba(1, .6f, .4f) : rgba(.45f, .95f, .55f));
+            ly += 22 * u;
+            if (e.owner == PLAYER && e.upgrading) {
+                d.text("FORTIFYING TO LEVEL " + std::to_string(e.level + 1), tx, ly, 1.6f * u, rgba(.5f, .9f, 1));
+                d.rect(tx, ly + 16 * u, tw, 6 * u, rgba(0, 0, 0, .8f));
+                d.rect(tx, ly + 16 * u, tw * clampf(e.trainT / kFortifyTime, 0, 1), 6 * u, rgba(.4f, .8f, 1));
+            }
+        } else if (td.damage > 0) {
             d.text("DMG " + std::to_string((int) td.damage) + "  RANGE " + std::to_string((int) (td.range / TILE)),
                    tx, ly, 1.7f * u, dim);
         }
@@ -731,7 +874,7 @@ void Game::renderSelectionInfo(Draw2D &d) {
         }
         d.rect(c, rgba(.1f, .12f, .15f));
         drawIcon(d, e.type, e.owner, {c.x + c.w * 0.5f, c.y + c.h * 0.42f}, c.w * 0.6f);
-        drawHealthBar(d, {c.x + c.w * 0.5f, c.y + c.h - 6 * u}, c.w - 8 * u, e.hp / kTypes[e.type].hp, 3 * u);
+        drawHealthBar(d, {c.x + c.w * 0.5f, c.y + c.h - 6 * u}, c.w - 8 * u, e.hp / maxHp(e), 3 * u);
     }
 }
 
@@ -772,7 +915,7 @@ void Game::renderTitle(Draw2D &d) {
         d.rectOutline(b[i], 3 * u, cols[i]);
         d.textCentered(names[i], b[i].x + b[i].w * 0.5f, b[i].y + (b[i].h - 21 * u) * 0.5f, 3 * u, kWhite);
     }
-    d.textCentered("MINE CRYSTALS - BUILD AN ARMY - DESTROY EVERY ENEMY STRUCTURE\n", screenW_ * 0.5f,
+    d.textCentered("MINE ORE - PUMP OIL - BUILD AN ARMY - DESTROY EVERY ENEMY STRUCTURE\n", screenW_ * 0.5f,
                    screenH_ * 0.76f, 1.9f * u, rgba(.85f, .85f, .9f));
     d.textCentered("TAP: SELECT / COMMAND    HOLD + DRAG: BOX SELECT    DRAG: SCROLL    PINCH: ZOOM",
                    screenW_ * 0.5f, screenH_ * 0.76f + 30 * u, 1.6f * u, rgba(.6f, .65f, .75f));

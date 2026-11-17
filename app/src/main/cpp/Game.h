@@ -13,9 +13,9 @@
 // ---------------------------------------------------------------------------------------------
 
 enum EType : uint8_t {
-    T_WORKER, T_MARINE, T_SNIPER, T_OFFICER, T_TANK, T_ROVER,
-    T_HQ, T_DEPOT, T_BARRACKS, T_FACTORY, T_TURRET,
-    T_MINERAL,
+    T_WORKER, T_GRUNT, T_SNIPER, T_OFFICER, T_TANK, T_ROVER,
+    T_HQ, T_STORAGE, T_BARRACKS, T_FACTORY, T_TURRET, T_BUNKER, T_SMELTER, T_REFINERY,
+    T_ORE, T_OIL,   // neutral resource deposits
     T_COUNT
 };
 
@@ -27,7 +27,7 @@ struct TypeDef {
     float hp, armor, speed;
     float range, damage, cooldown, splash;
     float sight;
-    int cost, supply, supplyProvided;
+    int cost, fuel, supply, supplyProvided;   // cost is in ore
     float buildTime;
     EType requires;        // T_COUNT = no requirement
     EType producer;        // building that trains this unit, T_COUNT = none
@@ -37,17 +37,31 @@ constexpr float TILE = 32.f;
 constexpr int MAP_W = 96, MAP_H = 72;
 constexpr int PLAYER = 0, ENEMY = 1, NEUTRAL = -1;
 constexpr int MAX_SUPPLY = 200;
+constexpr int kCardCols = 3, kCardRows = 3;   // command card: 3 x 3 buttons
 
 extern const TypeDef kTypes[T_COUNT];
 
-// Tanks and rovers carry soldiers; a rover's passengers fire from inside it.
+// Tanks, rovers and bunkers carry soldiers; a rover's passengers fire from inside it.
 constexpr int kTransportSlots = 4;
+// Bunkers: firepower scales with the soldiers inside, and fortifying adds HP and armor.
+constexpr int kBunkerMaxLevel = 3;
+constexpr float kFortifyHp = 100, kFortifyArmor = 1, kFortifyTime = 20;
+inline int fortifyCost(int level) { return 75 + 25 * level; }
 // Officers boost allies within this radius: more damage, faster fire, +1 armor.
 constexpr float kAuraRadius = 5 * TILE;
 constexpr float kAuraDamage = 1.25f, kAuraCooldown = 0.75f, kAuraArmor = 1.f;
 
-inline bool isInfantry(EType t) { return t == T_MARINE || t == T_SNIPER || t == T_OFFICER; }
-inline bool isTransport(EType t) { return t == T_TANK || t == T_ROVER; }
+inline bool isInfantry(EType t) { return t == T_GRUNT || t == T_SNIPER || t == T_OFFICER; }
+inline bool isTransport(EType t) { return t == T_TANK || t == T_ROVER || t == T_BUNKER; }
+inline bool isDeposit(EType t) { return t == T_ORE || t == T_OIL; }
+// Buildings that must be placed on top of a deposit, and the deposit they go on.
+inline EType depositFor(EType t) { return t == T_SMELTER ? T_ORE : (t == T_REFINERY ? T_OIL : T_COUNT); }
+
+// Economy: a smelter over an ore deposit mines faster and turns 5 raw ore into 8 refined.
+// An oil refinery pumps fuel from the crude deposit under it with no workers needed.
+constexpr float kMineTime = 2.0f, kSmelterMineTime = 1.4f, kSmelterYield = 1.6f;
+constexpr int kCargo = 5;
+constexpr float kFuelPerSec = 1.25f;
 
 enum Order : uint8_t {
     O_IDLE, O_MOVE, O_ATTACK_MOVE, O_ATTACK, O_HOLD,
@@ -66,7 +80,7 @@ struct Entity {
     Order order = O_IDLE;
     Vec2 dest;
     int target = -1;
-    int mineral = -1;
+    int mineral = -1;              // ore deposit or smelter this worker mines
     int cargo = 0;
     float work = 0, cd = 0, repath = 0, scan = 0;
     std::vector<Vec2> path;
@@ -88,18 +102,24 @@ struct Entity {
     float progress = 1;
     int builder = -1;
     std::vector<EType> queue;
-    float trainT = 0;
+    float trainT = 0;        // training progress, or fortify progress for a bunker
+    int level = 0;           // bunker fortification level
+    bool upgrading = false;
     bool hasRally = false;
     Vec2 rally;
     int rallyTarget = -1;
     bool seen = false;       // enemy building has been spotted by the player
 
-    // Minerals
+    // Deposits, and the smelters / refineries built over them
     int amount = 0;
     int miner = -1;
+    int cover = -1;          // deposit: building sitting on top of it
+    int deposit = -1;        // smelter / refinery: deposit underneath
 };
 
 inline bool isBuilding(const Entity &e) { return kTypes[e.type].building; }
+inline float maxHp(const Entity &e) { return kTypes[e.type].hp + e.level * kFortifyHp; }
+inline float armorOf(const Entity &e) { return kTypes[e.type].armor + e.level * kFortifyArmor; }
 inline bool inside(const Entity &e) { return e.transport >= 0; }
 inline float unitRadius(const Entity &e) { return kTypes[e.type].radius; }
 
@@ -165,10 +185,12 @@ private:
     void newGame(int difficulty);
     void generateMap(uint32_t seed);
     void setupBase(int owner, int tx, int ty, float mineralAngle);
-    void placeMinerals(float cx, float cy, float angle, int count, float radius, int amount);
+    void placeOre(float cx, float cy, float angle, int count, float radius, int amount);
+    void placeOil(float cx, float cy, int amount);
     int spawn(EType t, int owner, Vec2 pos);
     int spawnBuilding(EType t, int owner, int tx, int ty, bool complete);
     void kill(Entity &e);
+    void retire(Entity &e);
     void step(float dt);
     void rebuildLive();
     void updateUnit(Entity &e, float dt);
@@ -199,8 +221,12 @@ private:
     void checkVictory();
     void spawnTrained(Entity &b, EType t);
     bool tryTrain(Entity &b, EType t);
+    bool tryFortify(Entity &b);
     bool mineralBusy(const Entity &m, int except) const;
-    int findFreeMineral(Vec2 p, float maxDist, int exclude) const;
+    int findFreeOre(Vec2 p, float maxDist, int exclude, int owner) const;
+    bool isOreSite(const Entity &m, int owner) const;
+    const char *lacking(int owner, EType t) const;   // "NOT ENOUGH ORE/FUEL", or null
+    void spend(int owner, EType t, int sign = 1);
 
     // Orders
     void orderMove(Entity &e, Vec2 p, bool attackMove);
@@ -228,7 +254,8 @@ private:
     static Vec2 footprintCenter(EType t, int tx, int ty);
     bool hasComplete(int owner, EType t) const;
     int nearestHQ(int owner, Vec2 p) const;
-    int nearestMineral(Vec2 p, float maxDist) const;
+    int nearestOre(Vec2 p, float maxDist, int owner) const;
+    int depositAt(EType t, Vec2 w) const;
     bool visibleToPlayer(const Entity &e) const;
     bool tileVisible(int x, int y) const { return inMap(x, y) && vis_[idx(x, y)] == 2; }
     Entity *ent(int id) { return (id >= 0 && id < (int) ents_.size() && ents_[id].alive) ? &ents_[id] : nullptr; }
@@ -243,8 +270,11 @@ private:
 
     // ----- Input & commands (GameInput.cpp)
     enum Action {
-        A_TRAIN, A_BUILD, A_STOP, A_HOLD, A_ATTACK, A_CANCEL, A_DEQUEUE, A_IDLE, A_ARMY, A_BOARD, A_UNLOAD
+        A_TRAIN, A_BUILD, A_STOP, A_HOLD, A_ATTACK, A_CANCEL, A_DEQUEUE, A_IDLE, A_ARMY, A_BOARD, A_UNLOAD,
+        A_CATEGORY, A_BACK, A_FORTIFY
     };
+    // Worker build menu groups.
+    enum BuildCat { CAT_FIGHTERS, CAT_SUPPLIES, CAT_UPGRADES, CAT_DEFENSE, CAT_COUNT };
     struct Button {
         Rectf r;
         Action action;
@@ -252,6 +282,7 @@ private:
         std::string label, sub;
         bool enabled;
         bool warn;     // draw cost in red (can't afford right now)
+        int arg = 0;   // A_CATEGORY: which BuildCat
     };
     void layout();
     void buildButtons();
@@ -304,7 +335,7 @@ private:
     std::vector<int> live_;
     std::vector<uint8_t> terrain_, vis_, shade_;
     std::vector<int> occ_;
-    int minerals_[2] = {};
+    int ore_[2] = {}, fuel_[2] = {};
     int supplyUsed_[2] = {}, supplyCap_[2] = {};
     int lost_[2] = {};
     std::vector<Fx> fx_;
@@ -355,6 +386,7 @@ private:
     int lastTapEnt_ = -1;
     int idleCycle_ = 0;
     std::vector<Button> buttons_;
+    int buildCat_ = -1, buildCatKey_ = -1;   // open build group, and the selection it belongs to
 };
 
 #endif //ASTRAPUGNA_GAME_H

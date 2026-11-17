@@ -1,6 +1,6 @@
 #include "Game.h"
 
-// A simple build-order AI: saturate minerals, keep supply ahead, tech up, then attack in
+// A simple build-order AI: saturate ore, tap oil, keep supply ahead, tech up, then attack in
 // growing waves. It defends its base when the player's units show up nearby.
 
 void Game::aiThink() {
@@ -41,7 +41,7 @@ void Game::aiThink() {
     // Put idle workers back to work.
     for (int id: workers) {
         Entity &w = ents_[id];
-        if (w.order == O_IDLE) orderGather(w, nearestMineral(home, 16 * TILE));
+        if (w.order == O_IDLE) orderGather(w, nearestOre(home, 16 * TILE, me));
     }
     // Resume construction that lost its builder.
     for (int id: incomplete) {
@@ -72,19 +72,22 @@ void Game::aiThink() {
 
     // Supply: stay ahead of production.
     int prodCount = count[T_BARRACKS] + count[T_FACTORY] + 1;
-    bool depotBusy = pending[T_DEPOT] > 0;
-    for (int id: incomplete) depotBusy |= ents_[id].type == T_DEPOT;
+    bool depotBusy = pending[T_STORAGE] > 0;
+    for (int id: incomplete) depotBusy |= ents_[id].type == T_STORAGE;
     bool wantBuilding = false;
     if (supplyCap_[me] < MAX_SUPPLY && supplyUsed_[me] + 2 + prodCount * 2 >= supplyCap_[me] &&
         !depotBusy) {
         wantBuilding = true;
-        aiBuild(T_DEPOT, home);
+        aiBuild(T_STORAGE, home);
     } else {
         int wantBarracks = nWorkers >= 15 ? 2 : (nWorkers >= 10 ? 1 : 0);
         if (difficulty_ == 2 && nWorkers >= 18) wantBarracks = 3;
-        if (count[T_BARRACKS] + pending[T_BARRACKS] < wantBarracks && hasComplete(me, T_DEPOT)) {
+        if (count[T_BARRACKS] + pending[T_BARRACKS] < wantBarracks && hasComplete(me, T_STORAGE)) {
             wantBuilding = true;
             aiBuild(T_BARRACKS, home);
+        } else if (hasComplete(me, T_BARRACKS) && count[T_REFINERY] + pending[T_REFINERY] < 1 &&
+                   aiBuild(T_REFINERY, home)) {
+            wantBuilding = true;   // fuel for tanks
         } else if (hasComplete(me, T_BARRACKS) && nWorkers >= 14 &&
                    count[T_FACTORY] + pending[T_FACTORY] < 1) {
             wantBuilding = true;
@@ -92,10 +95,12 @@ void Game::aiThink() {
         } else if (hasComplete(me, T_FACTORY) && count[T_TURRET] + pending[T_TURRET] < 2) {
             wantBuilding = true;
             aiBuild(T_TURRET, home);
+        } else if (hasComplete(me, T_FACTORY) && count[T_SMELTER] + pending[T_SMELTER] < 2 + difficulty_) {
+            aiBuild(T_SMELTER, home);
         }
     }
 
-    // Army production (hold back some minerals when a building is wanted)
+    // Army production (hold back some ore when a building is wanted)
     int reserve = wantBuilding ? 150 : 0;
     for (int id: producers) {
         Entity &b = ents_[id];
@@ -104,11 +109,11 @@ void Game::aiThink() {
         if (b.type == T_BARRACKS) {
             // Mostly marines, some sharpshooters, and an officer or two once teched up.
             int wantOfficers = 1 + difficulty_ / 2;
-            u = T_MARINE;
+            u = T_GRUNT;
             if (hasComplete(me, T_FACTORY) && count[T_OFFICER] < wantOfficers) u = T_OFFICER;
             else if (rng_.f() < 0.3f) u = T_SNIPER;
         }
-        if (minerals_[me] - reserve >= kTypes[u].cost) tryTrain(b, u);
+        if (ore_[me] - reserve >= kTypes[u].cost && fuel_[me] >= kTypes[u].fuel) tryTrain(b, u);
     }
 
     // ----- Military
@@ -190,7 +195,7 @@ void Game::aiThink() {
 
 bool Game::aiBuild(EType t, Vec2 home) {
     const TypeDef &td = kTypes[t];
-    if (minerals_[ENEMY] < td.cost) return false;
+    if (lacking(ENEMY, t)) return false;
     int tx, ty;
     if (!aiFindSite(t, home, tx, ty)) return false;
     Vec2 site = footprintCenter(t, tx, ty);
@@ -215,11 +220,33 @@ bool Game::aiFindSite(EType t, Vec2 home, int &outX, int &outY) {
     const TypeDef &td = kTypes[t];
     int hx = (int) (home.x / TILE), hy = (int) (home.y / TILE);
 
-    // Average mineral position near home, so we keep the mining line clear.
+    // Smelters and refineries go on the nearest free deposit of the right kind.
+    if (EType dep = depositFor(t); dep != T_COUNT) {
+        float bestD = 18 * TILE;
+        bool found = false;
+        for (int id: live_) {
+            const Entity &d = ents_[id];
+            if (!d.alive || d.type != dep || d.cover >= 0 || !canPlace(t, d.tx, d.ty, ENEMY)) continue;
+            bool claimed = false;   // another worker is already on its way to build here
+            for (int w: live_) {
+                const Entity &we = ents_[w];
+                claimed |= we.alive && we.owner == ENEMY && we.order == O_BUILD && we.bx == d.tx && we.by == d.ty;
+            }
+            float dd = dist(d.pos, home);
+            if (claimed || dd >= bestD) continue;
+            bestD = dd;
+            outX = d.tx;
+            outY = d.ty;
+            found = true;
+        }
+        return found;
+    }
+
+    // Average ore position near home, so we keep the mining line clear.
     Vec2 mineralDir{0, 0};
     for (int id: live_) {
         const Entity &m = ents_[id];
-        if (m.alive && m.type == T_MINERAL && dist(m.pos, home) < 10 * TILE) mineralDir += m.pos - home;
+        if (m.alive && (m.type == T_ORE || m.type == T_SMELTER) && dist(m.pos, home) < 10 * TILE) mineralDir += m.pos - home;
     }
     mineralDir = normalize(mineralDir);
     Vec2 center{MAP_W * TILE * 0.5f, MAP_H * TILE * 0.5f};

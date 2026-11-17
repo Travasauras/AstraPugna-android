@@ -7,24 +7,26 @@
 
 // clang-format off
 const TypeDef kTypes[T_COUNT] = {
-//   name            bld    rad  tw th  hp    arm  speed  range      dmg  cd     splash sight      cost sup prov time  requires    producer
-    {"WORKER",       false, 9,   0, 0,  40,   0,   88,    6,         5,   1.1f,  0,     7 * TILE,  50,  1,  0,   10,  T_COUNT,    T_HQ},
-    {"MARINE",       false, 9,   0, 0,  45,   0,   80,    5 * TILE,  6,   0.8f,  0,     9 * TILE,  50,  1,  0,   14,  T_COUNT,    T_BARRACKS},
-    {"SHARPSHOOTER", false, 9,   0, 0,  35,   0,   72,    8 * TILE,  24,  2.4f,  0,     10 * TILE, 75,  1,  0,   20,  T_COUNT,    T_BARRACKS},
-    {"OFFICER",      false, 9,   0, 0,  60,   1,   80,    4 * TILE,  4,   1.0f,  0,     9 * TILE,  100, 2,  0,   24,  T_FACTORY,  T_BARRACKS},
-    {"TANK",         false, 15,  0, 0,  160,  1,   64,    7 * TILE,  28,  2.2f,  40,    10 * TILE, 150, 3,  0,   24,  T_COUNT,    T_FACTORY},
-    {"ROVER",        false, 13,  0, 0,  120,  1,   128,   0,         0,   0,     0,     9 * TILE,  100, 2,  0,   18,  T_COUNT,    T_FACTORY},
-    {"COMMAND HQ",   true,  0,   4, 4,  1500, 1,   0,     0,         0,   0,     0,     11 * TILE, 400, 0,  10,  60,  T_COUNT,    T_COUNT},
-    {"SUPPLY DEPOT", true,  0,   2, 2,  400,  1,   0,     0,         0,   0,     0,     7 * TILE,  100, 0,  8,   18,  T_COUNT,    T_COUNT},
-    {"BARRACKS",     true,  0,   3, 3,  1000, 1,   0,     0,         0,   0,     0,     8 * TILE,  150, 0,  0,   35,  T_DEPOT,    T_COUNT},
-    {"FACTORY",      true,  0,   3, 3,  1250, 1,   0,     0,         0,   0,     0,     8 * TILE,  200, 0,  0,   40,  T_BARRACKS, T_COUNT},
-    {"TURRET",       true,  0,   2, 2,  300,  1,   0,     7 * TILE,  12,  0.9f,  0,     10 * TILE, 100, 0,  0,   22,  T_BARRACKS, T_COUNT},
-    {"MINERALS",     true,  0,   2, 1,  1,    0,   0,     0,         0,   0,     0,     0,         0,   0,  0,   0,   T_COUNT,    T_COUNT},
+//   name                bld    rad  tw th  hp    arm  speed  range      dmg  cd     splash sight      cost fuel sup prov time  requires    producer
+    {"WORKER",           false, 9,   0, 0,  40,   0,   88,    6,         5,   1.1f,  0,     7 * TILE,  50,  0,   1,  0,   10,  T_COUNT,    T_HQ},
+    {"GRUNT",            false, 9,   0, 0,  45,   0,   80,    5 * TILE,  6,   0.8f,  0,     9 * TILE,  50,  0,   1,  0,   14,  T_COUNT,    T_BARRACKS},
+    {"SHARPSHOOTER",     false, 9,   0, 0,  35,   0,   72,    8 * TILE,  24,  2.4f,  0,     10 * TILE, 75,  0,   1,  0,   20,  T_COUNT,    T_BARRACKS},
+    {"OFFICER",          false, 9,   0, 0,  60,   1,   80,    4 * TILE,  4,   1.0f,  0,     9 * TILE,  100, 0,   2,  0,   24,  T_FACTORY,  T_BARRACKS},
+    {"TANK",             false, 15,  0, 0,  160,  1,   64,    7 * TILE,  28,  2.2f,  40,    10 * TILE, 150, 50,  3,  0,   24,  T_COUNT,    T_FACTORY},
+    {"ROVER",            false, 13,  0, 0,  120,  1,   128,   0,         0,   0,     0,     9 * TILE,  100, 25,  2,  0,   18,  T_COUNT,    T_FACTORY},
+    {"HQ",               true,  0,   4, 4,  1500, 1,   0,     0,         0,   0,     0,     11 * TILE, 400, 0,   0,  10,  60,  T_COUNT,    T_COUNT},
+    {"STORAGE FACILITY", true,  0,   2, 2,  400,  1,   0,     0,         0,   0,     0,     7 * TILE,  100, 0,   0,  8,   18,  T_COUNT,    T_COUNT},
+    {"BARRACKS",         true,  0,   3, 3,  1000, 1,   0,     0,         0,   0,     0,     8 * TILE,  150, 0,   0,  0,   35,  T_STORAGE,  T_COUNT},
+    {"FACTORY",          true,  0,   3, 3,  1250, 1,   0,     0,         0,   0,     0,     8 * TILE,  200, 0,   0,  0,   40,  T_BARRACKS, T_COUNT},
+    {"TURRET",           true,  0,   2, 2,  300,  1,   0,     7 * TILE,  12,  0.9f,  0,     10 * TILE, 100, 0,   0,  0,   22,  T_BARRACKS, T_COUNT},
+    // Bunker damage is per soldier inside: 4 soldiers = 4x damage per shot.
+    {"BUNKER",           true,  0,   2, 2,  400,  1,   0,     6 * TILE,  8,   0.8f,  0,     9 * TILE,  100, 0,   0,  0,   25,  T_BARRACKS, T_COUNT},
+    {"SMELTER",          true,  0,   2, 1,  300,  1,   0,     0,         0,   0,     0,     5 * TILE,  75,  0,   0,  0,   15,  T_COUNT,    T_COUNT},
+    {"OIL REFINERY",     true,  0,   2, 2,  500,  1,   0,     0,         0,   0,     0,     7 * TILE,  100, 0,   0,  0,   25,  T_COUNT,    T_COUNT},
+    {"ORE DEPOSIT",      true,  0,   2, 1,  1,    0,   0,     0,         0,   0,     0,     0,         0,   0,   0,  0,   0,   T_COUNT,    T_COUNT},
+    {"CRUDE OIL",        true,  0,   2, 2,  1,    0,   0,     0,         0,   0,     0,     0,         0,   0,   0,  0,   0,   T_COUNT,    T_COUNT},
 };
 // clang-format on
-
-static constexpr float kMineTime = 2.0f;
-static constexpr int kCargo = 5;
 
 Game::Game() : rng_((uint32_t) time(nullptr)) {
     terrain_.assign(MAP_W * MAP_H, 0);
@@ -48,7 +50,8 @@ void Game::newGame(int difficulty) {
     fx_.clear();
     shots_.clear();
     sel_.clear();
-    minerals_[0] = minerals_[1] = 50;
+    ore_[0] = ore_[1] = 50;
+    fuel_[0] = fuel_[1] = 0;
     lost_[0] = lost_[1] = 0;
     gameTime_ = simAccum_ = fogTimer_ = aiTimer_ = aiBank_ = 0;
     alertCooldown_ = pingT_ = msgT_ = 0;
@@ -72,11 +75,14 @@ void Game::newGame(int difficulty) {
     setupBase(PLAYER, 9, 9, -0.75f * kPi);
     setupBase(ENEMY, MAP_W - 9 - 4, MAP_H - 9 - 4, 0.25f * kPi);
 
-    // Expansion mineral fields
-    placeMinerals(11, 42, kPi, 7, 6.f, 1200);
-    placeMinerals(MAP_W - 11, MAP_H - 42, 0, 7, 6.f, 1200);
-    placeMinerals(42, 11, -0.5f * kPi, 7, 6.f, 1200);
-    placeMinerals(MAP_W - 42, MAP_H - 11, 0.5f * kPi, 7, 6.f, 1200);
+    // Expansions: an ore field plus a crude oil deposit off to one side.
+    const struct { float x, y, angle; } kExp[4] = {
+        {11, 42, kPi}, {MAP_W - 11, MAP_H - 42, 0}, {42, 11, -0.5f * kPi}, {MAP_W - 42, MAP_H - 11, 0.5f * kPi}};
+    for (const auto &x: kExp) {
+        placeOre(x.x, x.y, x.angle, 7, 6.f, 1200);
+        Vec2 o = Vec2(x.x, x.y) + fromAngle(x.angle + 1.75f) * 7.f;
+        placeOil(o.x, o.y, 2000);
+    }
 
     rebuildLive();
     updateSupply();
@@ -183,7 +189,7 @@ void Game::generateMap(uint32_t seed) {
     for (auto &s: shade_) s = (uint8_t) (sr.next() & 0xFF);
 }
 
-void Game::placeMinerals(float cx, float cy, float angle, int count, float radius, int amount) {
+void Game::placeOre(float cx, float cy, float angle, int count, float radius, int amount) {
     for (int k = 0; k < count; ++k) {
         float a = angle + (k - (count - 1) * 0.5f) * 0.34f;
         for (float rr = radius + (k % 2) * 0.8f; rr < radius + 3.5f; rr += 0.5f) {
@@ -191,18 +197,41 @@ void Game::placeMinerals(float cx, float cy, float angle, int count, float radiu
             int tx = (int) std::floor(fx - 1.f), ty = (int) std::floor(fy - 0.5f);
             if (tx < 1 || ty < 1 || tx + 2 > MAP_W - 1 || ty + 1 > MAP_H - 1) continue;
             if (blocked(tx, ty) || blocked(tx + 1, ty)) continue;
-            int id = spawnBuilding(T_MINERAL, NEUTRAL, tx, ty, true);
+            int id = spawnBuilding(T_ORE, NEUTRAL, tx, ty, true);
             ents_[id].amount = amount;
             break;
         }
     }
 }
 
+void Game::placeOil(float cx, float cy, int amount) {
+    // Nearest open 2x2 spot to the requested center.
+    int bestX = -1, bestY = -1;
+    float bestD = 1e18f;
+    for (int ty = (int) cy - 5; ty <= (int) cy + 4; ++ty) {
+        for (int tx = (int) cx - 5; tx <= (int) cx + 4; ++tx) {
+            if (tx < 1 || ty < 1 || tx + 2 > MAP_W - 1 || ty + 2 > MAP_H - 1) continue;
+            if (blocked(tx, ty) || blocked(tx + 1, ty) || blocked(tx, ty + 1) || blocked(tx + 1, ty + 1)) continue;
+            float d = distSq({tx + 1.f, ty + 1.f}, {cx, cy});
+            if (d < bestD) {
+                bestD = d;
+                bestX = tx;
+                bestY = ty;
+            }
+        }
+    }
+    if (bestX < 0) return;
+    int id = spawnBuilding(T_OIL, NEUTRAL, bestX, bestY, true);
+    ents_[id].amount = amount;
+}
+
 void Game::setupBase(int owner, int tx, int ty, float mineralAngle) {
     int hq = spawnBuilding(T_HQ, owner, tx, ty, true);
     Vec2 c = ents_[hq].pos;
-    placeMinerals(c.x / TILE, c.y / TILE, mineralAngle, 8, 5.8f, 1500);
-    rebuildLive();   // orderGather() searches live_ for the HQ and minerals
+    placeOre(c.x / TILE, c.y / TILE, mineralAngle, 8, 5.8f, 1500);
+    Vec2 oil = c / TILE + fromAngle(mineralAngle + 1.75f) * 7.f;
+    placeOil(oil.x, oil.y, 2500);
+    rebuildLive();   // orderGather() searches live_ for the HQ and ore
     for (int i = 0; i < 6; ++i) {
         Vec2 p = c + fromAngle(mineralAngle + (i - 2.5f) * 0.35f) * (3.f * TILE);
         int w = spawn(T_WORKER, owner, p);
@@ -234,6 +263,13 @@ int Game::spawnBuilding(EType t, int owner, int tx, int ty, bool complete) {
     e.progress = complete ? 1.f : 0.f;
     e.hp = complete ? td.hp : td.hp * 0.1f;
     e.facing = owner == PLAYER ? 0.25f * kPi : -0.75f * kPi;
+    if (depositFor(t) != T_COUNT && inMap(tx, ty)) {
+        // Smelters and refineries cover the deposit they're built on.
+        if (Entity *dep = ent(occ_[idx(tx, ty)])) {
+            e.deposit = dep->id;
+            dep->cover = id;
+        }
+    }
     for (int y = ty; y < ty + td.tilesH; ++y) {
         for (int x = tx; x < tx + td.tilesW; ++x) {
             if (inMap(x, y)) occ_[idx(x, y)] = id;
@@ -258,7 +294,7 @@ void Game::kill(Entity &e) {
         // Passengers bail out of a wrecked vehicle, and a tank's driver climbs out as a marine.
         unload(e);
         if (e.type == T_TANK && e.owner >= 0) {
-            spawn(T_MARINE, e.owner, e.pos + fromAngle(e.facing + kPi) * (td.radius * 0.5f));
+            spawn(T_GRUNT, e.owner, e.pos + fromAngle(e.facing + kPi) * (td.radius * 0.5f));
         }
     }
     if (td.building) {
@@ -267,9 +303,19 @@ void Game::kill(Entity &e) {
                 if (inMap(x, y) && occ_[idx(x, y)] == e.id) occ_[idx(x, y)] = -1;
             }
         }
+        // A destroyed smelter or refinery uncovers the deposit for anyone to use.
+        if (Entity *dep = ent(e.deposit)) {
+            dep->cover = -1;
+            const TypeDef &dd = kTypes[dep->type];
+            for (int y = dep->ty; y < dep->ty + dd.tilesH; ++y) {
+                for (int x = dep->tx; x < dep->tx + dd.tilesW; ++x) {
+                    if (inMap(x, y) && occ_[idx(x, y)] < 0) occ_[idx(x, y)] = dep->id;
+                }
+            }
+        }
     }
     if (e.owner >= 0) lost_[e.owner]++;
-    if (e.type == T_MINERAL) return;
+    if (isDeposit(e.type)) return;
     if (td.building) {
         float hx, hy;
         halfExtents(e, hx, hy);
@@ -280,6 +326,18 @@ void Game::kill(Entity &e) {
         }
     } else {
         addFx(FX_EXPLODE, e.pos, e.pos, 0.45f, td.radius * 2.2f, rgba(1, .55f, .2f));
+    }
+}
+
+// Removes a building without counting it as a loss (a smelter whose ore ran out).
+void Game::retire(Entity &e) {
+    if (!e.alive) return;
+    const TypeDef &td = kTypes[e.type];
+    e.alive = false;
+    for (int y = e.ty; y < e.ty + td.tilesH; ++y) {
+        for (int x = e.tx; x < e.tx + td.tilesW; ++x) {
+            if (inMap(x, y) && occ_[idx(x, y)] == e.id) occ_[idx(x, y)] = -1;
+        }
     }
 }
 
@@ -331,7 +389,7 @@ void Game::step(float dt) {
         Entity &e = ents_[live_[k]];
         if (!e.alive) continue;
         if (isBuilding(e)) {
-            if (e.type != T_MINERAL) updateBuilding(e, dt);
+            if (!isDeposit(e.type)) updateBuilding(e, dt);
         } else {
             updateUnit(e, dt);
         }
@@ -361,9 +419,9 @@ void Game::step(float dt) {
             if (isBuilding(e)) b[e.owner]++; else if (e.type == T_WORKER) w[e.owner]++; else u[e.owner]++;
         }
         __android_log_print(ANDROID_LOG_INFO, "SIMTEST",
-                            "t=%d P[min=%d sup=%d/%d w=%d army=%d bld=%d] E[min=%d sup=%d/%d w=%d army=%d bld=%d] wave=%d attacking=%d fx=%d",
-                            (int) gameTime_, minerals_[0], supplyUsed_[0], supplyCap_[0], w[0], u[0], b[0],
-                            minerals_[1], supplyUsed_[1], supplyCap_[1], w[1], u[1], b[1], aiWave_, aiAttacking_, (int) fx_.size());
+                            "t=%d P[ore=%d sup=%d/%d w=%d army=%d bld=%d] E[ore=%d sup=%d/%d w=%d army=%d bld=%d] wave=%d attacking=%d fx=%d",
+                            (int) gameTime_, ore_[0], supplyUsed_[0], supplyCap_[0], w[0], u[0], b[0],
+                            ore_[1], supplyUsed_[1], supplyCap_[1], w[1], u[1], b[1], aiWave_, aiAttacking_, (int) fx_.size());
     }
 #endif
 }
@@ -556,7 +614,7 @@ void Game::updateUnit(Entity &e, float dt) {
             }
             case O_BOARD: {
                 Entity *v = ent(e.target);
-                if (!v || v->owner != e.owner || !isTransport(v->type) ||
+                if (!v || v->owner != e.owner || !isTransport(v->type) || !v->complete ||
                     (int) v->passengers.size() >= kTransportSlots) {
                     orderStop(e, false);
                     break;
@@ -646,7 +704,9 @@ void Game::board(Entity &e, Entity &vehicle) {
 }
 
 void Game::unload(Entity &vehicle) {
-    float r = unitRadius(vehicle) + 10.f;
+    float hx, hy;
+    halfExtents(vehicle, hx, hy);
+    float r = isBuilding(vehicle) ? std::max(hx, hy) + 14.f : unitRadius(vehicle) + 10.f;
     for (size_t i = 0; i < vehicle.passengers.size(); ++i) {
         Entity *p = ent(vehicle.passengers[i]);
         if (!p) continue;
@@ -664,12 +724,21 @@ bool Game::mineralBusy(const Entity &m, int except) const {
     return w && w->id != except && w->order == O_GATHER && w->mineral == m.id && w->work > 0;
 }
 
-int Game::findFreeMineral(Vec2 p, float maxDist, int exclude) const {
+// Somewhere a worker of `owner` can mine: open ore, or one of its own finished smelters.
+bool Game::isOreSite(const Entity &m, int owner) const {
+    if (!m.alive) return false;
+    if (m.type == T_ORE) return m.cover < 0;
+    if (m.type != T_SMELTER || m.owner != owner || !m.complete) return false;
+    const Entity *dep = ent(m.deposit);
+    return dep && dep->amount > 0;
+}
+
+int Game::findFreeOre(Vec2 p, float maxDist, int exclude, int owner) const {
     int best = -1;
     float bestD = maxDist;
     for (int id: live_) {
         const Entity &m = ents_[id];
-        if (!m.alive || m.type != T_MINERAL || id == exclude || mineralBusy(m, -1)) continue;
+        if (!isOreSite(m, owner) || id == exclude || mineralBusy(m, -1)) continue;
         float d = dist(p, m.pos);
         if (d < bestD) {
             bestD = d;
@@ -689,9 +758,14 @@ void Game::updateWorker(Entity &e, float dt) {
                 return;
             }
             Entity *m = ent(e.mineral);
-            if (!m || m->type != T_MINERAL) {
+            // Ore that just got a smelter built on it: keep mining it through the smelter.
+            if (m && m->type == T_ORE && m->cover >= 0 && isOreSite(ents_[m->cover], e.owner)) {
+                e.mineral = m->cover;
+                m = &ents_[m->cover];
+            }
+            if (!m || !isOreSite(*m, e.owner)) {
                 int hq = nearestHQ(e.owner, e.pos);
-                e.mineral = nearestMineral(hq >= 0 ? ents_[hq].pos : e.pos, 14 * TILE);
+                e.mineral = nearestOre(hq >= 0 ? ents_[hq].pos : e.pos, 14 * TILE, e.owner);
                 m = ent(e.mineral);
                 e.path.clear();
                 e.pathIdx = 0;
@@ -708,7 +782,7 @@ void Game::updateWorker(Entity &e, float dt) {
             e.facing = std::atan2(d.y, d.x);
             if (mineralBusy(*m, e.id)) {
                 // Someone else is mining this patch; hop to a free one nearby if there is one.
-                int alt = findFreeMineral(e.pos, 5 * TILE, m->id);
+                int alt = findFreeOre(e.pos, 5 * TILE, m->id, e.owner);
                 if (alt >= 0) {
                     e.mineral = alt;
                     e.path.clear();
@@ -719,17 +793,25 @@ void Game::updateWorker(Entity &e, float dt) {
             }
             m->miner = e.id;
             e.work += dt;
+            bool smelter = m->type == T_SMELTER;
             if (rng_.f() < dt * 6) {
                 Vec2 p = closestPoint(*m, e.pos);
-                addFx(FX_SPARK, p, p, 0.12f, 4, rgba(.5f, .95f, 1));
+                addFx(FX_SPARK, p, p, 0.12f, 4, smelter ? rgba(1, .65f, .25f) : rgba(.85f, .6f, .4f));
             }
-            if (e.work >= kMineTime) {
-                int take = std::min(kCargo, m->amount);
-                m->amount -= take;
-                e.cargo = take;
+            if (e.work >= (smelter ? kSmelterMineTime : kMineTime)) {
+                Entity *dep = smelter ? ent(m->deposit) : m;
+                int take = std::min(kCargo, dep->amount);
+                dep->amount -= take;
+                e.cargo = smelter ? (int) std::lround(take * kSmelterYield) : take;
                 e.work = 0;
                 m->miner = -1;
-                if (m->amount <= 0) kill(*m);
+                if (dep->amount <= 0) {
+                    if (smelter) {
+                        if (m->owner == PLAYER) message("ORE DEPOSIT DEPLETED");
+                        retire(*m);
+                    }
+                    kill(*dep);
+                }
                 e.order = O_RETURN;
                 e.path.clear();
                 e.pathIdx = 0;
@@ -746,10 +828,10 @@ void Game::updateWorker(Entity &e, float dt) {
             if (e.owner == ENEMY) {
                 aiBank_ += e.cargo * aiIncome_;
                 int whole = (int) aiBank_;
-                minerals_[ENEMY] += whole;
+                ore_[ENEMY] += whole;
                 aiBank_ -= whole;
             } else {
-                minerals_[e.owner] += e.cargo;
+                ore_[e.owner] += e.cargo;
             }
             e.cargo = 0;
             e.order = O_GATHER;
@@ -784,12 +866,12 @@ void Game::updateWorker(Entity &e, float dt) {
                 e.order = O_IDLE;
                 return;
             }
-            if (minerals_[e.owner] < bt.cost) {
-                if (isPlayer) message("NOT ENOUGH MINERALS");
+            if (const char *why = lacking(e.owner, e.buildType)) {
+                if (isPlayer) message(why);
                 e.order = O_IDLE;
                 return;
             }
-            minerals_[e.owner] -= bt.cost;
+            spend(e.owner, e.buildType);
             int b = spawnBuilding(e.buildType, e.owner, e.bx, e.by, false);
             orderConstruct(e, b);
             break;
@@ -1006,7 +1088,8 @@ int Game::acquire(const Entity &e, float range) const {
         if (e.owner == PLAYER && !visibleToPlayer(t)) continue;
         // Prefer things that shoot back, then workers, then structures.
         float score = g;
-        bool shootsBack = kTypes[t.type].damage > 0 || (t.type == T_ROVER && !t.passengers.empty());
+        bool shootsBack = (kTypes[t.type].damage > 0 && t.type != T_BUNKER) ||
+                          ((t.type == T_ROVER || t.type == T_BUNKER) && !t.passengers.empty());
         if (t.type == T_WORKER) score += 150.f;
         else if (!shootsBack) score += 400.f;
         if (score < bestScore) {
@@ -1053,12 +1136,13 @@ void Game::fire(Entity &e, Entity &t) {
     Vec2 muzzle = e.pos + dir * off;
     float d = dist(muzzle, aim);
     float dmg = td.damage * (buffed(e) ? kAuraDamage : 1.f);
+    if (e.type == T_BUNKER) dmg = td.damage * (float) e.passengers.size();
     switch (e.type) {
         case T_WORKER:
             addFx(FX_SPARK, aim, aim, 0.15f, 6, rgba(1, .9f, .4f));
             damage(t, dmg, e.id);
             break;
-        case T_MARINE:
+        case T_GRUNT:
         case T_OFFICER: {
             Vec2 jitter{rng_.range(-4, 4), rng_.range(-4, 4)};
             addFx(FX_TRACER, muzzle, aim + jitter, 0.07f, 1.5f, rgba(1, .95f, .55f));
@@ -1081,6 +1165,16 @@ void Game::fire(Entity &e, Entity &t) {
             shots_.push_back({muzzle, aim, 0, std::max(0.08f, d / 900.f), t.id, e.owner, e.id,
                               dmg, 0});
             addFx(FX_FLASH, muzzle, muzzle, 0.06f, 6, rgba(.6f, .9f, 1));
+            break;
+        case T_BUNKER:
+            // One tracer per soldier firing out of the slits.
+            for (size_t i = 0; i < e.passengers.size(); ++i) {
+                Vec2 m = muzzle + Vec2(rng_.range(-10, 10), rng_.range(-10, 10));
+                Vec2 jitter{rng_.range(-5, 5), rng_.range(-5, 5)};
+                addFx(FX_TRACER, m, aim + jitter, 0.07f, 1.5f, rgba(1, .95f, .55f));
+                addFx(FX_FLASH, m, m, 0.05f, 4, rgba(1, .9f, .5f));
+            }
+            damage(t, dmg, e.id);
             break;
         default:
             break;
@@ -1128,7 +1222,7 @@ void Game::splashDamage(Vec2 p, float radius, float amount, int owner, int attac
 
 void Game::damage(Entity &t, float amount, int attacker) {
     if (!t.alive) return;
-    float armor = kTypes[t.type].armor + (buffed(t) ? kAuraArmor : 0.f);
+    float armor = armorOf(t) + (buffed(t) ? kAuraArmor : 0.f);
     t.hp -= std::max(0.5f, amount - armor);
     t.flash = 0.12f;
     t.underAttack = 3.f;
@@ -1164,7 +1258,31 @@ void Game::updateBuilding(Entity &e, float dt) {
     e.underAttack -= dt;
     if (!e.complete) return;
 
-    if (td.damage > 0) {
+    if (e.type == T_REFINERY && e.owner >= 0) {
+        Entity *dep = ent(e.deposit);
+        if (dep && dep->amount > 0) {
+            e.work += dt * kFuelPerSec * (e.owner == ENEMY ? aiIncome_ : 1.f);
+            int whole = std::min((int) e.work, dep->amount);
+            fuel_[e.owner] += whole;
+            dep->amount -= whole;
+            e.work -= (float) whole;
+            if (dep->amount <= 0 && e.owner == PLAYER) message("OIL DEPOSIT DEPLETED");
+        }
+    }
+
+    if (e.upgrading) {
+        e.trainT += dt;
+        if (e.trainT >= kFortifyTime) {
+            e.upgrading = false;
+            e.trainT = 0;
+            e.level++;
+            e.hp += kFortifyHp;
+            if (e.owner == PLAYER) message(std::string(td.name) + " FORTIFIED TO LEVEL " + std::to_string(e.level));
+        }
+    }
+
+    // Bunkers only shoot with soldiers inside.
+    if (td.damage > 0 && (e.type != T_BUNKER || !e.passengers.empty())) {
         e.cd -= dt;
         e.scan -= dt;
         Entity *t = ent(e.target);
@@ -1226,8 +1344,9 @@ void Game::spawnTrained(Entity &b, EType t) {
     n.facing = std::atan2(d.y, d.x);
     if (t == T_WORKER) {
         const Entity *m = ent(rallyTarget);
-        if (hasRally && !(m && m->type == T_MINERAL)) orderMove(n, rally, false);
-        else orderGather(n, m && m->type == T_MINERAL ? rallyTarget : -1);
+        bool ore = m && isOreSite(*m, owner);
+        if (hasRally && !ore) orderMove(n, rally, false);
+        else orderGather(n, ore ? rallyTarget : -1);
     } else if (hasRally) {
         orderMove(n, rally, false);
     }
@@ -1241,20 +1360,34 @@ bool Game::tryTrain(Entity &b, EType t) {
         if (isPlayer) message("QUEUE IS FULL");
         return false;
     }
-    if (minerals_[b.owner] < td.cost) {
-        if (isPlayer) message("NOT ENOUGH MINERALS");
+    if (const char *why = lacking(b.owner, t)) {
+        if (isPlayer) message(why);
         return false;
     }
     if (supplyUsed_[b.owner] + td.supply > supplyCap_[b.owner]) {
         if (isPlayer) {
             message(supplyCap_[b.owner] >= MAX_SUPPLY ? "SUPPLY LIMIT REACHED"
-                                                      : "NOT ENOUGH SUPPLY - BUILD DEPOTS");
+                                                      : "NOT ENOUGH SUPPLY - BUILD STORAGE");
         }
         return false;
     }
-    minerals_[b.owner] -= td.cost;
+    spend(b.owner, t);
     supplyUsed_[b.owner] += td.supply;
     b.queue.push_back(t);
+    return true;
+}
+
+bool Game::tryFortify(Entity &b) {
+    bool isPlayer = b.owner == PLAYER;
+    if (b.type != T_BUNKER || !b.complete || b.upgrading || b.level >= kBunkerMaxLevel) return false;
+    int cost = fortifyCost(b.level);
+    if (ore_[b.owner] < cost) {
+        if (isPlayer) message("NOT ENOUGH ORE");
+        return false;
+    }
+    ore_[b.owner] -= cost;
+    b.upgrading = true;
+    b.trainT = 0;
     return true;
 }
 
@@ -1283,7 +1416,7 @@ void Game::orderGather(Entity &e, int mineral) {
     if (e.type != T_WORKER) return;
     if (mineral < 0) {
         int hq = nearestHQ(e.owner, e.pos);
-        mineral = nearestMineral(hq >= 0 ? ents_[hq].pos : e.pos, 16 * TILE);
+        mineral = nearestOre(hq >= 0 ? ents_[hq].pos : e.pos, 16 * TILE, e.owner);
     }
     e.order = mineral >= 0 || e.cargo > 0 ? O_GATHER : O_IDLE;
     e.mineral = mineral;
@@ -1358,13 +1491,14 @@ int Game::nearestHQ(int owner, Vec2 p) const {
     return best;
 }
 
-int Game::nearestMineral(Vec2 p, float maxDist) const {
+int Game::nearestOre(Vec2 p, float maxDist, int owner) const {
     int best = -1;
     float bestD = maxDist * maxDist;
     for (int id: live_) {
         const Entity &e = ents_[id];
-        if (!e.alive || e.type != T_MINERAL) continue;
-        float d = distSq(p, e.pos);
+        if (!isOreSite(e, owner)) continue;
+        // Smelter ore pays better, so treat it as a bit closer.
+        float d = distSq(p, e.pos) * (e.type == T_SMELTER ? 0.6f : 1.f);
         if (d < bestD) {
             bestD = d;
             best = id;
@@ -1373,9 +1507,45 @@ int Game::nearestMineral(Vec2 p, float maxDist) const {
     return best;
 }
 
+// The uncovered deposit of type t nearest to w (within about a tile of its edge), or -1.
+int Game::depositAt(EType t, Vec2 w) const {
+    int best = -1;
+    float bestD = TILE * 1.2f;
+    for (int id: live_) {
+        const Entity &e = ents_[id];
+        if (!e.alive || e.type != t || e.cover >= 0) continue;
+        float hx, hy;
+        halfExtents(e, hx, hy);
+        float d = pointRectDist(w, e.pos, hx, hy);
+        if (d < bestD) {
+            bestD = d;
+            best = id;
+        }
+    }
+    return best;
+}
+
+const char *Game::lacking(int owner, EType t) const {
+    if (ore_[owner] < kTypes[t].cost) return "NOT ENOUGH ORE";
+    if (fuel_[owner] < kTypes[t].fuel) return "NOT ENOUGH FUEL - BUILD AN OIL REFINERY";
+    return nullptr;
+}
+
+void Game::spend(int owner, EType t, int sign) {
+    ore_[owner] -= sign * kTypes[t].cost;
+    fuel_[owner] -= sign * kTypes[t].fuel;
+}
+
 bool Game::canPlace(EType t, int tx, int ty, int owner) const {
     const TypeDef &td = kTypes[t];
     if (tx < 1 || ty < 1 || tx + td.tilesW > MAP_W - 1 || ty + td.tilesH > MAP_H - 1) return false;
+    EType dep = depositFor(t);
+    if (dep != T_COUNT) {
+        // Must sit exactly on an uncovered deposit of the right kind.
+        const Entity *d = ent(occ_[idx(tx, ty)]);
+        if (!d || d->type != dep || d->cover >= 0 || d->tx != tx || d->ty != ty) return false;
+        return owner != PLAYER || vis_[idx(tx, ty)] != 0;
+    }
     for (int y = ty; y < ty + td.tilesH; ++y) {
         for (int x = tx; x < tx + td.tilesW; ++x) {
             if (blocked(x, y)) return false;
@@ -1391,12 +1561,12 @@ bool Game::canPlace(EType t, int tx, int ty, int owner) const {
         if (pointRectDist(e.pos, c, hx, hy) < unitRadius(e)) return false;
     }
     if (t == T_HQ) {
-        // Keep command centers a few tiles away from mineral fields.
+        // Keep command centers a few tiles away from resource deposits.
         for (int y = ty - 3; y < ty + td.tilesH + 3; ++y) {
             for (int x = tx - 3; x < tx + td.tilesW + 3; ++x) {
                 if (!inMap(x, y)) continue;
                 int o = occ_[idx(x, y)];
-                if (o >= 0 && ents_[o].type == T_MINERAL) return false;
+                if (o >= 0 && (isDeposit(ents_[o].type) || depositFor(ents_[o].type) != T_COUNT)) return false;
             }
         }
     }
