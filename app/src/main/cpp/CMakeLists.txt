@@ -18,7 +18,10 @@ add_library(astrapugna SHARED
         Game.cpp
         GameAI.cpp
         GameInput.cpp
+        GameMenu.cpp
         GameRender.cpp
+        GameSave.cpp
+        Audio.cpp
         Sprites.cpp)
 
 # Searches for a package provided by the game activity dependency
@@ -39,4 +42,6 @@ target_link_libraries(astrapugna
         GLESv3
         jnigraphics
         android
+        aaudio
         log)
+

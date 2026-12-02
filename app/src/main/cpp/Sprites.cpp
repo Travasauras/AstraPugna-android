@@ -113,6 +113,69 @@ static const char *const kRover[] = {
     "....KGGGK.........KGGGK...",
     ".....KKK...........KKK....",
 };
+// Airships: team-colored gasbags with a metal gondola slung underneath, facing right.
+static const char *const kSkyScout[] = {
+    ".....KKKKKKKK.....",
+    "...KKHHHHAAAAKK.KK",
+    "..KHHAAAAAAAAAaKAK",
+    ".KAAAAAAAAAAAAAaKK",
+    ".KaAAAAAAAAAAAaaKK",
+    "..KaaaaaaaaaaaaKAK",
+    "...KKKKKKKKKKKK.KK",
+    ".......KMVVK......",
+    "........KKK.......",
+};
+
+static const char *const kLightGunship[] = {
+    "......KKKKKKKKKKK.......",
+    "....KKHHHHHAAAAAAKK..KKK",
+    "...KHHAAAAAAAAAAAAaK.KAK",
+    "..KHAAAAAAAAAAAAAAAaKKAK",
+    ".KAAAAAAAAAAAAAAAAAAaKAK",
+    ".KaAAAAAAAAAAAAAAAAaaKAK",
+    "..KaaAAAAAAAAAAAAaaaKKAK",
+    "...KKaaaaaaaaaaaaaKK.KKK",
+    ".....KKKKKKKKKKKKKK.....",
+    ".......KMMLLLVVMK.......",
+    "......KGKMMMMMMKGKKKKK..",
+    "......KGggggggggggggggK.",
+    ".......KKKKKKKKKKKKKKK..",
+};
+
+static const char *const kHeavyGunship[] = {
+    ".........KKKKKKKKKKKKKK.........",
+    "......KKKHHHHHHAAAAAAAAKKK...KKK",
+    "....KKHHHAAAAAAAAAAAAAAAAaKK.KAK",
+    "...KHHAAAAAAAAAAAAAAAAAAAAaaKKAK",
+    "..KHAAAAAAYAAAAAAAAAYAAAAAAaKKAK",
+    ".KAAAAAAAAYAAAAAAAAAYAAAAAAAaKAK",
+    ".KAAAAAAAAYAAAAAAAAAYAAAAAAaaKAK",
+    ".KaAAAAAAAYAAAAAAAAAYAAAAAaaaKAK",
+    "..KaaAAAAAAAAAAAAAAAAAAAaaaaKKAK",
+    "...KKaaaaaaaaaaaaaaaaaaaaaKK.KKK",
+    ".....KKKKKKKKKKKKKKKKKKKKKK.....",
+    "......KMMMMMLLLLLLLLLVVVMMK.....",
+    "....KKKMmmmmmmmmmmmmmmmmmMKKKK..",
+    "...KGGKMmKGKmmKGKmmKGKmmmMKggggK",
+    "....KKKKKKGKKKKGKKKKGKKKKKKKKKK.",
+    "..........K....K....K...........",
+};
+
+static const char *const kAirTransport[] = {
+    "........KKKKKKKKKKKKKK........",
+    ".....KKKHHHHHHAAAAAAAAKKK..KKK",
+    "...KKHHAAAAAAAAAAAAAAAAAaKK.KK",
+    "..KHAAAAAAAAAAAAAAAAAAAAAAaKKK",
+    ".KAAAAAAAAAAAAAAAAAAAAAAAAAaKK",
+    ".KaAAAAAAAAAAAAAAAAAAAAAAAaaKK",
+    "..KaaAAAAAAAAAAAAAAAAAAAaaaKKK",
+    "...KKaaaaaaaaaaaaaaaaaaaaKK.KK",
+    ".....KKKKKKKKKKKKKKKKKKKKK..KK",
+    "....KMLLLLLLLLLLLLLLLLLLLLMK..",
+    "....KMMVVMMVVMMVVMMVVMMMVVMK..",
+    "....KMmmmmmmmmmmmmmmmmmmmmMK..",
+    ".....KKKKKKKKKKKKKKKKKKKKKK...",
+};
 // clang-format on
 
 template<int H>
@@ -129,6 +192,10 @@ const Sprite *unitSprite(int type) {
     static const Sprite officer = make(kOfficer, 1.2f);
     static const Sprite tank = make(kTank, 1.35f);
     static const Sprite rover = make(kRover, 1.35f);
+    static const Sprite skyScout = make(kSkyScout, 1.2f);
+    static const Sprite lightGunship = make(kLightGunship, 1.3f);
+    static const Sprite heavyGunship = make(kHeavyGunship, 1.4f);
+    static const Sprite airTransport = make(kAirTransport, 1.35f);
     switch (type) {
         case T_WORKER: return &worker;
         case T_GRUNT: return &marine;
@@ -136,6 +203,10 @@ const Sprite *unitSprite(int type) {
         case T_OFFICER: return &officer;
         case T_TANK: return &tank;
         case T_ROVER: return &rover;
+        case T_AIR_SCOUT: return &skyScout;
+        case T_AIR_LIGHT: return &lightGunship;
+        case T_AIR_HEAVY: return &heavyGunship;
+        case T_AIR_TRANSPORT: return &airTransport;
         default: return nullptr;
     }
 }

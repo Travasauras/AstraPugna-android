@@ -1,5 +1,9 @@
 #include "Game.h"
 
+#include <cstdio>
+
+#include "AndroidOut.h"
+
 // Touch controls:
 //   tap own unit/building ........ select (double-tap: select all of that type on screen)
 //   tap ground/enemy/ore ......... move / attack / mine with the current selection
@@ -19,7 +23,7 @@ void Game::layout() {
     panelY_ = screenH_ - panelH_;
     float pad = 8 * ui_;
     float mmH = panelH_ - 2 * pad;
-    minimap_ = {pad, panelY_ + pad, mmH * MAP_W / MAP_H, mmH};
+    minimap_ = {pad, panelY_ + pad, mmH * mapW_ / mapH_, mmH};
     float bw = 128 * ui_;
     float cardX = screenW_ - pad - kCardCols * bw - (kCardCols - 1) * pad;
     info_ = {minimap_.x + minimap_.w + pad * 2, panelY_ + pad,
@@ -41,8 +45,8 @@ bool Game::onScreen(Vec2 w) const {
 
 void Game::clampCamera() {
     if (screenW_ <= 0) return;
-    float minX = -2 * TILE, maxX = MAP_W * TILE - screenW_ / scale_ + 2 * TILE;
-    float minY = -topH_ / scale_ - TILE, maxY = MAP_H * TILE - panelY_ / scale_ + TILE;
+    float minX = -2 * TILE, maxX = mapW_ * TILE - screenW_ / scale_ + 2 * TILE;
+    float minY = -topH_ / scale_ - TILE, maxY = mapH_ * TILE - panelY_ / scale_ + TILE;
     cam_.x = maxX < minX ? (minX + maxX) * 0.5f : clampf(cam_.x, minX, maxX);
     cam_.y = maxY < minY ? (minY + maxY) * 0.5f : clampf(cam_.y, minY, maxY);
 }
@@ -53,15 +57,8 @@ void Game::centerCamera(Vec2 p) {
 }
 
 void Game::minimapJump(Vec2 s) {
-    Vec2 w{(s.x - minimap_.x) / minimap_.w * MAP_W * TILE, (s.y - minimap_.y) / minimap_.h * MAP_H * TILE};
+    Vec2 w{(s.x - minimap_.x) / minimap_.w * mapW_ * TILE, (s.y - minimap_.y) / minimap_.h * mapH_ * TILE};
     centerCamera(w);
-}
-
-void Game::titleButtons(Rectf out[3]) const {
-    float bw = 220 * ui_, bh = 70 * ui_, gap = 24 * ui_;
-    float x0 = screenW_ * 0.5f - (3 * bw + 2 * gap) * 0.5f;
-    float y = screenH_ * 0.52f;
-    for (int i = 0; i < 3; ++i) out[i] = {x0 + i * (bw + gap), y, bw, bh};
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -87,6 +84,29 @@ void Game::buildButtons() {
                         "IDLE: " + std::to_string(idle), "", idle > 0, false});
     buttons_.push_back({{screenW_ - (tb + tpad), tpad, tb, topH_ - 2 * tpad}, A_ARMY, T_GRUNT,
                         "ARMY: " + std::to_string(armyCount), "", armyCount > 0, false});
+    // Squads 1-5: tap to save the selection into an empty squad or recall a saved one, hold to
+    // replace it. Then game speed (single player) and pause.
+    float sqW = 54 * ui_, bx = 552 * ui_, tbh = topH_ - 2 * tpad;
+    for (int k = 0; k < kSquads; ++k) {
+        auto &sq = squads_[k];
+        sq.erase(std::remove_if(sq.begin(), sq.end(), [this](int id) {
+            const Entity *e = ent(id);
+            return !e || e->owner != PLAYER || isBuilding(*e);
+        }), sq.end());
+        Button b{{bx, tpad, sqW, tbh}, A_SQUAD, T_COUNT, std::to_string(k + 1),
+                 sq.empty() ? "+" : std::to_string(sq.size()), true, false};
+        b.arg = k;
+        buttons_.push_back(b);
+        bx += sqW + tpad;
+    }
+    bx += tpad;
+    if (singlePlayer()) {
+        char buf[8];
+        snprintf(buf, sizeof buf, kSpeeds[speed_] == (int) kSpeeds[speed_] ? "%.0fX" : "%.1fX", kSpeeds[speed_]);
+        buttons_.push_back({{bx, tpad, 56 * ui_, tbh}, A_SPEED, T_COUNT, buf, "", true, false});
+        bx += 56 * ui_ + tpad;
+    }
+    buttons_.push_back({{bx, tpad, 44 * ui_, tbh}, A_PAUSE, T_COUNT, "II", "", true, false});
 
     float pad = 8 * ui_, bw = 128 * ui_, bh = (panelH_ - (kCardRows + 1) * pad) / kCardRows;
     float cardX = screenW_ - pad - kCardCols * bw - (kCardCols - 1) * pad;
@@ -119,7 +139,41 @@ void Game::buildButtons() {
 
     if (isBuilding(f)) {
         if (!f.complete) return;
-        if (f.type == T_HQ) costButton(0, A_TRAIN, T_WORKER);
+        // Fortify (bunkers) / reinforce (command centers).
+        auto fortifyButton = [&](int s, const char *verb) {
+            int max = maxFortify(f.type), cost = fortifyCost(f.type, f.level);
+            std::string sub = f.upgrading && !f.research ? "IN PROGRESS"
+                                                          : (f.level >= max ? "MAX LEVEL" : std::to_string(cost) + " ORE");
+            bool can = !f.upgrading && f.level < max;
+            buttons_.push_back({slot(s), A_FORTIFY, f.type, std::string(verb) + " " + std::to_string(std::min(f.level + 1, max)),
+                                sub, can, can && ore_[PLAYER] < cost});
+        };
+        if (f.type == T_HQ) {
+            costButton(0, A_TRAIN, T_WORKER);
+            fortifyButton(1, "REINFORCE");
+            bool armed = selfDestructArm_ == f.id && realTime_ - selfDestructT_ < 3;
+            buttons_.push_back({slot(6), A_SELF_DESTRUCT, T_HQ, armed ? "CONFIRM?" : "SELF DESTRUCT",
+                                armed ? "TAP AGAIN" : "DESTROYS ALL NEARBY", true, armed});
+        }
+        if (int line = researchLine(f.type); line >= 0) {
+            static const EType kIcon[U_LINES] = {T_GRUNT, T_TANK, T_AIR_LIGHT};
+            for (int kind: {UK_WEAPONS, UK_ARMOR, UK_CARGO}) {
+                if (kind == UK_CARGO && line != U_AIR) continue;   // only the sky dock enlarges transports
+                static const char *kName[4] = {"", "WEAPONS ", "ARMOR ", "CARGO BAY "};
+                int next = upg_[PLAYER][line][kind - 1] + 1;
+                const char *why = researchBlocked(f, kind);
+                bool maxed = next > kMaxUpgrade;
+                std::string label = std::string(kName[kind]) + std::to_string(std::min(next, kMaxUpgrade));
+                std::string sub = maxed ? "MAX LEVEL" : std::to_string(upgradeOre(next)) + " ORE";
+                if (!maxed && upgradeFuel(line, next) > 0) sub += " + " + std::to_string(upgradeFuel(line, next)) + " FUEL";
+                if (f.upgrading && f.research == kind) sub = "IN PROGRESS";
+                bool can = !maxed && !f.upgrading && (!why || std::string(why).rfind("NOT ENOUGH", 0) == 0);
+                Button b{slot(kind - 1), A_RESEARCH, kind == UK_CARGO ? T_AIR_TRANSPORT : kIcon[line], label, sub, can,
+                         can && why != nullptr};
+                b.arg = kind;
+                buttons_.push_back(b);
+            }
+        }
         if (f.type == T_BARRACKS) {
             costButton(0, A_TRAIN, T_GRUNT);
             costButton(1, A_TRAIN, T_SNIPER);
@@ -129,13 +183,14 @@ void Game::buildButtons() {
             costButton(0, A_TRAIN, T_TANK);
             costButton(1, A_TRAIN, T_ROVER);
         }
+        if (f.type == T_AIRFIELD) {
+            costButton(0, A_TRAIN, T_AIR_SCOUT);
+            costButton(1, A_TRAIN, T_AIR_LIGHT);
+            costButton(2, A_TRAIN, T_AIR_HEAVY);
+            costButton(3, A_TRAIN, T_AIR_TRANSPORT);
+        }
         if (f.type == T_BUNKER) {
-            std::string sub = f.upgrading ? "IN PROGRESS"
-                                          : (f.level >= kBunkerMaxLevel ? "MAX LEVEL"
-                                                                        : std::to_string(fortifyCost(f.level)) + " ORE");
-            bool can = !f.upgrading && f.level < kBunkerMaxLevel;
-            buttons_.push_back({slot(0), A_FORTIFY, T_BUNKER, "FORTIFY " + std::to_string(f.level + 1), sub, can,
-                                can && ore_[PLAYER] < fortifyCost(f.level)});
+            fortifyButton(0, "FORTIFY");
             if (!f.passengers.empty()) {
                 buttons_.push_back({slot(1), A_UNLOAD, T_COUNT, "UNLOAD",
                                     std::to_string(f.passengers.size()) + " INSIDE", true, false});
@@ -150,13 +205,13 @@ void Game::buildButtons() {
     if (!anyArmy) {
         // Workers: pick a build group first, then a building from it.
         static const std::vector<EType> kGroups[CAT_COUNT] = {
-            {T_BARRACKS, T_FACTORY},                       // fighters
+            {T_BARRACKS, T_FACTORY, T_AIRFIELD},           // fighters
             {T_HQ, T_STORAGE, T_SMELTER, T_REFINERY},      // supplies & mining
-            {},                                            // upgrades
+            {T_ARMORY, T_MACHINE_SHOP, T_SKY_DOCK},        // upgrades
             {T_TURRET, T_BUNKER},                          // defense
         };
         static const char *kNames[CAT_COUNT] = {"FIGHTERS", "SUPPLIES", "UPGRADES", "DEFENSE"};
-        static const EType kIcons[CAT_COUNT] = {T_BARRACKS, T_STORAGE, T_COUNT, T_BUNKER};
+        static const EType kIcons[CAT_COUNT] = {T_BARRACKS, T_STORAGE, T_ARMORY, T_BUNKER};
         if (buildCat_ < 0) {
             for (int c = 0; c < CAT_COUNT; ++c) {
                 int n = (int) kGroups[c].size();
@@ -165,6 +220,13 @@ void Game::buildButtons() {
                 b.arg = c;
                 buttons_.push_back(b);
             }
+            // Workers can ride air transports to islands.
+            bool haveAirTransport = false;
+            for (int id: live_) {
+                const Entity &e = ents_[id];
+                haveAirTransport |= e.alive && e.owner == PLAYER && e.type == T_AIR_TRANSPORT;
+            }
+            if (haveAirTransport) buttons_.push_back({slot(4), A_BOARD, T_COUNT, "BOARD", "AIR TRANSPORT", true, false});
             buttons_.push_back({slot(last), A_STOP, T_COUNT, "STOP", "", true, false});
         } else {
             const auto &group = kGroups[buildCat_];
@@ -197,7 +259,20 @@ int Game::buttonAt(Vec2 s) const {
 }
 
 void Game::doButton(const Button &b) {
+    sfxUi(SFX_CLICK, 0.6f);
     switch (b.action) {
+        case A_SPEED: {
+            speed_ = (speed_ + 1) % kSpeedCount;
+            saveSettings();
+            char buf[32];
+            snprintf(buf, sizeof buf, "GAME SPEED %gX", kSpeeds[speed_]);
+            message(buf);
+            break;
+        }
+        case A_PAUSE:
+            paused_ = true;
+            surrenderT_ = -10;
+            break;
         case A_TRAIN: {
             // Queue on whichever selected producer has the shortest queue.
             Entity *best = nullptr;
@@ -235,7 +310,7 @@ void Game::doButton(const Button &b) {
             break;
         case A_BOARD:
             mode_ = MODE_BOARD;
-            message("TAP A TANK, ROVER OR BUNKER");
+            message("TAP A TANK, ROVER, BUNKER OR AIR TRANSPORT");
             break;
         case A_CATEGORY:
             buildCat_ = b.arg;
@@ -246,9 +321,38 @@ void Game::doButton(const Button &b) {
         case A_FORTIFY:
             for (int id: sel_) {
                 Entity *e = ent(id);
-                if (e && e->owner == PLAYER && tryFortify(*e)) break;   // one bunker per tap
+                if (e && e->owner == PLAYER && tryFortify(*e)) break;   // one building per tap
             }
             break;
+        case A_RESEARCH: {
+            // The first selected upgrade center that can take it starts the research.
+            Entity *first = nullptr;
+            bool started = false;
+            for (int id: sel_) {
+                Entity *e = ent(id);
+                if (!e || e->owner != PLAYER || researchLine(e->type) < 0) continue;
+                if (!first) first = e;
+                if (!researchBlocked(*e, b.arg)) {
+                    started = tryResearch(*e, b.arg);
+                    break;
+                }
+            }
+            if (!started && first) tryResearch(*first, b.arg);   // shows why not
+            break;
+        }
+        case A_SELF_DESTRUCT: {
+            Entity *hq = sel_.empty() ? nullptr : ent(sel_[0]);
+            if (!hq || hq->owner != PLAYER || hq->type != T_HQ) break;
+            if (selfDestructArm_ == hq->id && realTime_ - selfDestructT_ < 3) {
+                selfDestructArm_ = -1;
+                selfDestruct(*hq);
+            } else {
+                selfDestructArm_ = hq->id;
+                selfDestructT_ = realTime_;
+                message("TAP AGAIN TO SELF DESTRUCT - KILLS EVERY UNIT NEARBY");
+            }
+            break;
+        }
         case A_UNLOAD:
             for (int id: sel_) {
                 Entity *e = ent(id);
@@ -304,6 +408,105 @@ void Game::cleanSelection() {
     }), sel_.end());
 }
 
+bool Game::singlePlayer() const {
+    int humans = 0;
+    for (int i = 0; i < MAX_PLAYERS; ++i) humans += active(i) && pl_[i].human;
+    return humans <= 1;
+}
+
+void Game::squadTap(int k, bool hold) {
+    sfxUi(SFX_CLICK, 0.6f);
+    std::vector<int> &sq = squads_[k];
+    std::string name = "SQUAD " + std::to_string(k + 1);
+    if (hold || sq.empty()) {
+        std::vector<int> units = selectedUnits();
+        if (units.empty()) {
+            if (hold && !sq.empty()) {
+                sq.clear();
+                message(name + " CLEARED");
+            } else {
+                message("SELECT UNITS, THEN TAP A SQUAD TO SAVE THEM - HOLD TO REPLACE");
+            }
+            return;
+        }
+        sq = units;
+        message(name + " SAVED - " + std::to_string(sq.size()) + " UNITS");
+        sfxUi(SFX_ACK);
+        return;
+    }
+    // Tap: select the squad. Tap it again quickly: jump the camera to it.
+    bool again = lastSquad_ == k && realTime_ - lastSquadT_ < 0.45f;
+    sel_ = sq;
+    mode_ = MODE_NORMAL;
+    lastSquad_ = k;
+    lastSquadT_ = realTime_;
+    if (again) {
+        Vec2 c{0, 0};
+        for (int id: sq) c = c + ents_[id].pos;
+        centerCamera(c / (float) sq.size());
+    }
+}
+
+namespace {
+enum PauseId { P_RESUME = 1, P_SPEED, P_SAVE_QUIT, P_SURRENDER };
+}
+
+void Game::pauseButtons(std::vector<MenuButton> &out) const {
+    out.clear();
+    const float u = ui_, bw = 360 * u, bh = 64 * u, gap = 16 * u, cx = screenW_ * 0.5f;
+    float y = screenH_ * 0.5f - 2 * (bh + gap) + 30 * u;
+    auto add = [&](int id, const std::string &label) {
+        out.push_back({{cx - bw * 0.5f, y, bw, bh}, id, label});
+        y += bh + gap;
+    };
+    add(P_RESUME, "RESUME");
+    if (singlePlayer()) {
+        char buf[32];
+        snprintf(buf, sizeof buf, "GAME SPEED %gX", kSpeeds[speed_]);
+        add(P_SPEED, buf);
+    }
+    add(P_SAVE_QUIT, "SAVE AND QUIT");
+    add(P_SURRENDER, realTime_ - surrenderT_ < 3 ? "TAP AGAIN TO SURRENDER" : "SURRENDER");
+}
+
+void Game::pauseTap(Vec2 s) {
+    std::vector<MenuButton> bs;
+    pauseButtons(bs);
+    for (const MenuButton &b: bs) {
+        if (!b.r.contains(s)) continue;
+        sfxUi(SFX_CLICK, 0.6f);
+        switch (b.id) {
+            case P_RESUME:
+                paused_ = false;
+                break;
+            case P_SPEED:
+                speed_ = (speed_ + 1) % kSpeedCount;
+                saveSettings();
+                break;
+            case P_SAVE_QUIT:
+                if (!saveMatch()) message("COULD NOT SAVE THE MATCH");
+                paused_ = false;
+                screen_ = SCR_TITLE;
+                break;
+            case P_SURRENDER:
+                if (realTime_ - surrenderT_ < 3) {
+                    paused_ = false;
+                    victory_ = false;
+                    screen_ = SCR_END;
+                    endTimer_ = 0;
+                    deleteSave();
+                    sfxUi(SFX_DEFEAT);
+                } else {
+                    surrenderT_ = realTime_;
+                }
+                break;
+            default:
+                break;
+        }
+        return;
+    }
+}
+
 std::vector<int> Game::selectedUnits() const {
     std::vector<int> out;
     for (int id: sel_) {
@@ -328,7 +531,7 @@ int Game::pickEntity(Vec2 w, float tol) const {
         const Entity &e = ents_[id];
         if (!e.alive || inside(e)) continue;
         bool buildingLike = isBuilding(e);
-        if (e.owner == ENEMY && !visibleToPlayer(e) && !(buildingLike && e.seen)) continue;
+        if (hostile(e.owner, PLAYER) && !visibleToPlayer(e) && !(buildingLike && e.seen)) continue;
         if (isDeposit(e.type) && (e.cover >= 0 || vis_[idx(e.tx, e.ty)] == 0)) continue;
         float d, score;
         if (buildingLike) {
@@ -349,6 +552,12 @@ int Game::pickEntity(Vec2 w, float tol) const {
 }
 
 void Game::onTap(Vec2 s) {
+    // Tapping an attack alert jumps the camera to the fight.
+    if (msgT_ > 0 && msgIsAlert_ && msgRect_.contains(s)) {
+        centerCamera(pingPos_);
+        msgT_ = 0;
+        return;
+    }
     Vec2 w = toWorld(s);
     int hit = pickEntity(w, 14 * ui_ / scale_);
 
@@ -368,19 +577,32 @@ void Game::onTap(Vec2 s) {
     for (int id: sel_) {
         const Entity *e = ent(id);
         haveProducer |= e && e->owner == PLAYER && e->complete &&
-                        (e->type == T_HQ || e->type == T_BARRACKS || e->type == T_FACTORY);
+                        (e->type == T_HQ || e->type == T_BARRACKS || e->type == T_FACTORY ||
+                         e->type == T_AIRFIELD);
     }
 
     if (hit >= 0) {
         const Entity &h = ents_[hit];
         if (h.owner == PLAYER) {
-            bool infantry = false;
-            for (int id: selectedUnits()) infantry |= isInfantry(ents_[id].type);
-            if (h.type == T_BUNKER && h.complete && infantry) {
-                commandBoard(hit);   // tap your bunker with soldiers selected: man it
+            // Tap your bunker or air transport with soldiers selected: they get in, as long as it
+            // has an unclaimed seat and someone selected isn't already on the way. A full
+            // transport is simply selected, so you can fly it off.
+            bool riders = false;
+            for (int id: selectedUnits()) {
+                const Entity &r = ents_[id];
+                riders |= canBoard(r.type, h.type) && !(r.order == O_BOARD && r.target == hit);
+            }
+            int seats = seatsOf(h) - (int) h.passengers.size();
+            for (int id: live_) {
+                const Entity &r = ents_[id];
+                if (r.alive && r.owner == PLAYER && !inside(r) && r.order == O_BOARD && r.target == hit) seats--;
+            }
+            if ((h.type == T_BUNKER || h.type == T_AIR_TRANSPORT) && h.complete && riders && seats > 0) {
+                commandBoard(hit);
                 return;
             }
-            bool workerJob = (isBuilding(h) && !h.complete) || isOreSite(h, PLAYER);
+            bool damaged = isBuilding(h) && h.complete && !isDeposit(h.type) && h.hp < maxHp(h) - 0.5f;
+            bool workerJob = (isBuilding(h) && !h.complete) || isGatherSite(h, PLAYER) || damaged;
             if (workerJob && selectionHasWorkers()) {
                 commandSmart(w, hit);
                 return;
@@ -442,6 +664,7 @@ void Game::onBoxSelect(Vec2 a, Vec2 b) {
 
 void Game::commandSmart(Vec2 w, int hit) {
     std::vector<int> units = selectedUnits();
+    sfxUi(SFX_ACK, 0.7f);
     if (units.empty()) {
         // Production buildings: set rally point.
         for (int id: sel_) {
@@ -452,19 +675,19 @@ void Game::commandSmart(Vec2 w, int hit) {
             }
             e->hasRally = true;
             e->rally = hit >= 0 ? ents_[hit].pos : w;
-            e->rallyTarget = hit >= 0 && isOreSite(ents_[hit], PLAYER) ? hit : -1;
+            e->rallyTarget = hit >= 0 && isGatherSite(ents_[hit], PLAYER) ? hit : -1;
         }
         addFx(FX_MARK, w, w, 0.5f, 14, rgba(.3f, 1, .4f));
         return;
     }
     if (hit >= 0) {
         const Entity &h = ents_[hit];
-        if (h.owner == ENEMY) {
+        if (hostile(h.owner, PLAYER)) {
             for (int id: units) orderAttack(ents_[id], hit);
             addFx(FX_MARK, h.pos, h.pos, 0.5f, 18, rgba(1, .3f, .25f));
             return;
         }
-        if (isOreSite(h, PLAYER)) {
+        if (isGatherSite(h, PLAYER)) {
             std::vector<int> others;
             for (int id: units) {
                 if (ents_[id].type == T_WORKER) orderGather(ents_[id], hit);
@@ -472,6 +695,18 @@ void Game::commandSmart(Vec2 w, int hit) {
             }
             if (!others.empty()) formationMove(others, h.pos, false);
             addFx(FX_MARK, h.pos, h.pos, 0.5f, 16, rgba(.4f, .9f, 1));
+            return;
+        }
+        if (h.owner == PLAYER && isBuilding(h) && h.complete && !isDeposit(h.type) && h.hp < maxHp(h) - 0.5f &&
+            selectionHasWorkers()) {
+            // Workers repair a damaged building; everyone else just moves there.
+            std::vector<int> others;
+            for (int id: units) {
+                if (ents_[id].type == T_WORKER) orderRepair(ents_[id], hit);
+                else others.push_back(id);
+            }
+            if (!others.empty()) formationMove(others, w, false);
+            addFx(FX_MARK, h.pos, h.pos, 0.5f, 18, rgba(.5f, .9f, 1));
             return;
         }
         if (h.owner == PLAYER && isBuilding(h) && !h.complete) {
@@ -492,31 +727,53 @@ void Game::commandSmart(Vec2 w, int hit) {
     }
     formationMove(units, w, false);
     addFx(FX_MARK, w, w, 0.5f, 14, rgba(.3f, 1, .4f));
+    warnUnreachable(units, w);
+}
+
+// Ground units ordered somewhere walled off just stay put; say why.
+void Game::warnUnreachable(const std::vector<int> &units, Vec2 w) {
+    for (int id: units) {
+        const Entity &e = ents_[id];
+        if (!isAir(e.type) && !reachable(e.pos, w)) {
+            message("GROUND UNITS CAN'T GET THERE - USE AN AIR TRANSPORT");
+            return;
+        }
+    }
 }
 
 void Game::commandAttack(Vec2 w, int hit) {
     std::vector<int> units = selectedUnits();
     if (units.empty()) return;
-    if (hit >= 0 && ents_[hit].owner == ENEMY) {
+    sfxUi(SFX_ACK, 0.7f);
+    if (hit >= 0 && hostile(ents_[hit].owner, PLAYER)) {
         for (int id: units) orderAttack(ents_[id], hit);
         addFx(FX_MARK, ents_[hit].pos, ents_[hit].pos, 0.5f, 18, rgba(1, .3f, .25f));
         return;
     }
     formationMove(units, w, true);
     addFx(FX_MARK, w, w, 0.5f, 14, rgba(1, .3f, .25f));
+    warnUnreachable(units, w);
 }
 
 void Game::commandBoard(int hit) {
     Entity *v = ent(hit);
     if (!v || v->owner != PLAYER || !isTransport(v->type)) {
-        message("TAP A TANK, ROVER OR BUNKER");
+        message("TAP A TANK, ROVER, BUNKER OR AIR TRANSPORT");
         return;
     }
     if (!v->complete) {
         message("BUNKER IS STILL UNDER CONSTRUCTION");
         return;
     }
-    int free = kTransportSlots - (int) v->passengers.size();
+    // Seats already claimed by soldiers walking over don't count as free.
+    int free = seatsOf(*v) - (int) v->passengers.size();
+    for (int id: live_) {
+        const Entity &r = ents_[id];
+        if (r.alive && r.owner == PLAYER && !inside(r) && r.order == O_BOARD && r.target == hit &&
+            std::find(sel_.begin(), sel_.end(), id) == sel_.end()) {
+            free--;
+        }
+    }
     if (free <= 0) {
         message(std::string(kTypes[v->type].name) + " IS FULL");
         return;
@@ -524,7 +781,7 @@ void Game::commandBoard(int hit) {
     // The closest soldiers claim the open seats.
     std::vector<int> riders;
     for (int id: selectedUnits()) {
-        if (isInfantry(ents_[id].type)) riders.push_back(id);
+        if (canBoard(ents_[id].type, v->type)) riders.push_back(id);
     }
     std::sort(riders.begin(), riders.end(),
               [&](int a, int b) { return distSq(ents_[a].pos, v->pos) < distSq(ents_[b].pos, v->pos); });
@@ -619,6 +876,7 @@ void Game::tryPlaceBuilding(Vec2 w) {
     }
     orderBuild(ents_[best], placeType_, tx, ty);
     addFx(FX_MARK, site, site, 0.5f, 20, rgba(1, .85f, .3f));
+    sfxUi(SFX_PLACE, 0.7f);
     mode_ = MODE_NORMAL;
     placeVisible_ = false;
 }
@@ -632,7 +890,7 @@ void Game::touchDown(int id, float x, float y) {
     if (numTouches_ < 5) {
         touches_[numTouches_++] = {id, p, p, p, realTime_};
     }
-    if (screen_ != SCR_PLAY) return;
+    if (screen_ != SCR_PLAY || paused_) return;
     buildButtons();
 
     if (numTouches_ == 1) {
@@ -666,7 +924,7 @@ void Game::touchMove(int id, float x, float y) {
     if (!t) return;
     t->prev = t->cur;
     t->cur = {x, y};
-    if (screen_ != SCR_PLAY) return;
+    if (screen_ != SCR_PLAY || paused_) return;
 
     switch (gesture_) {
         case G_TAP:
@@ -714,16 +972,32 @@ void Game::touchUp(int id, float x, float y) {
     touches_[k] = touches_[numTouches_ - 1];
     numTouches_--;
 
-    if (screen_ == SCR_TITLE) {
-        Rectf r[3];
-        titleButtons(r);
-        for (int i = 0; i < 3; ++i) {
-            if (r[i].contains(t.cur) && r[i].contains(t.start)) newGame(i);
+    if (screen_ != SCR_PLAY && screen_ != SCR_END) {
+        // Menu buttons fire on release, only if the finger started on the same button.
+        std::vector<MenuButton> bs;
+        menuButtons(bs);
+        for (const MenuButton &b: bs) {
+            if (b.r.contains(t.cur) && b.r.contains(t.start)) {
+                menuTap(t.cur);
+                break;
+            }
         }
         return;
     }
     if (screen_ == SCR_END) {
         if (endTimer_ > 1.5f) screen_ = SCR_TITLE;
+        return;
+    }
+    if (paused_) {
+        std::vector<MenuButton> bs;
+        pauseButtons(bs);
+        for (const MenuButton &b: bs) {
+            if (b.r.contains(t.cur) && b.r.contains(t.start)) {
+                pauseTap(t.cur);
+                break;
+            }
+        }
+        gesture_ = G_NONE;
         return;
     }
 
@@ -739,8 +1013,9 @@ void Game::touchUp(int id, float x, float y) {
             if (pressedBtn_ >= 0 && pressedBtn_ < (int) buttons_.size() &&
                 buttons_[pressedBtn_].r.contains(t.cur)) {
                 Button b = buttons_[pressedBtn_];
-                if (b.enabled) doButton(b);
-                else if (b.action == A_BUILD || b.action == A_TRAIN || b.action == A_FORTIFY) message(b.sub);
+                if (b.action == A_SQUAD) squadTap(b.arg, realTime_ - t.t0 > 0.45f);
+                else if (b.enabled) doButton(b);
+                else if (b.action == A_BUILD || b.action == A_TRAIN || b.action == A_FORTIFY || b.action == A_RESEARCH) message(b.sub);
                 else if (b.action == A_CATEGORY) message("NO UPGRADE BUILDINGS YET");
             }
             break;
@@ -765,7 +1040,7 @@ void Game::touchCancel() {
 }
 
 void Game::scrollZoom(float x, float y, float amount) {
-    if (screen_ != SCR_PLAY) return;
+    if (screen_ != SCR_PLAY || paused_) return;
     Vec2 s{x, y};
     Vec2 anchor = toWorld(s);
     scale_ = clampf(scale_ * (amount > 0 ? 1.12f : 1 / 1.12f), 0.55f * ui_, 2.8f * ui_);

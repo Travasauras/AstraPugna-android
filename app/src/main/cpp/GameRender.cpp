@@ -4,9 +4,12 @@
 #include <GLES3/gl3.h>
 #include <cstdio>
 
+// One color per slot: blue, red, green, gold, purple, orange, teal, pink.
 static Color teamColor(int owner) {
-    if (owner == PLAYER) return rgba(.25f, .62f, 1.f);
-    if (owner == ENEMY) return rgba(1.f, .32f, .24f);
+    static const Color kSlot[MAX_PLAYERS] = {rgba(.25f, .62f, 1.f), rgba(1.f, .32f, .24f), rgba(.3f, .85f, .35f),
+                                             rgba(1.f, .8f, .2f),   rgba(.68f, .42f, 1.f), rgba(1.f, .55f, .12f),
+                                             rgba(.2f, .9f, .85f),  rgba(1.f, .45f, .75f)};
+    if (owner >= 0 && owner < MAX_PLAYERS) return kSlot[owner];
     return rgba(.4f, .85f, 1.f);
 }
 
@@ -78,7 +81,13 @@ void Game::drawUnitShape(Draw2D &d, EType t, int owner, Vec2 p, float s, float f
     float px = sp->px * s;
     bool flip = std::cos(facing) < -0.05f;
     float r = kTypes[t].radius * s;
-    d.circle(p + Vec2(0, sp->h * px * 0.42f), r * 0.9f, rgba(0, 0, 0, .28f), 14);
+    if (isAir(t) && s == 1.f) {
+        // In the world, airships float above their shadow and bob gently.
+        d.circle(p + Vec2(6, 16), r * 0.85f, rgba(0, 0, 0, .22f), 16);
+        p.y -= 8 + 2 * std::sin(realTime_ * 2.f + p.x * 0.05f);
+    } else {
+        d.circle(p + Vec2(0, sp->h * px * 0.42f), r * 0.9f, rgba(0, 0, 0, .28f), 14);
+    }
     drawSprite(d, *sp, p, px, flip, tc, flash);
 
     // Extra pixels drawn on top of the sprite, mirrored the same way it is.
@@ -90,6 +99,10 @@ void Game::drawUnitShape(Draw2D &d, EType t, int owner, Vec2 p, float s, float f
     if (t == T_WORKER && cargo) {
         pixels(1, 8, 3, 3, spriteColor('K', tc));
         pixels(2, 9, 1, 1, spriteColor('V', tc));
+    }
+    if (t == T_AIR_TRANSPORT) {
+        // Lit windows for each seat taken.
+        for (int i = 0; i < riders && i < kTransportSlots; ++i) pixels(7 + i * 4, 10, 2, 1, spriteColor('Y', tc));
     }
     if (t == T_ROVER) {
         // Helmets of the soldiers riding in the open bed.
@@ -208,6 +221,66 @@ void Game::drawBuildingShape(Draw2D &d, EType t, int owner, const Rectf &r, floa
             d.circle({r.x + u * 0.46f, r.y + u * 0.2f}, u * 0.07f, rgba(.35f, .33f, .3f), 10);
             break;
         }
+        case T_AIRFIELD: {
+            // Tarmac with a marked landing pad, edge lights and a mooring mast.
+            float in = u * 0.07f;
+            d.rect(r.x + in, r.y + in, r.w - 2 * in, r.h - 2 * in, rgba(.16f, .17f, .19f));
+            d.circle(c, u * 0.3f, shade(tc, 0.5f), 24);
+            d.ring(c, u * 0.3f, u * 0.03f, rgba(1, .85f, .3f), 24);
+            Color mark = rgba(.92f, .93f, .96f);
+            d.rect(c.x - u * 0.13f, c.y - u * 0.15f, u * 0.06f, u * 0.3f, mark);
+            d.rect(c.x + u * 0.07f, c.y - u * 0.15f, u * 0.06f, u * 0.3f, mark);
+            d.rect(c.x - u * 0.13f, c.y - u * 0.03f, u * 0.26f, u * 0.06f, mark);
+            bool blink = std::fmod(realTime_ + c.x * 0.01f, 1.f) < 0.5f;
+            for (int i = 0; i < 4; ++i) {
+                float f = 0.2f + i * 0.2f;
+                Color lc = blink ? rgba(.4f, 1, .5f) : rgba(.15f, .4f, .2f);
+                d.rect(r.x + r.w * f - u * 0.02f, r.y + in * 0.5f, u * 0.04f, u * 0.04f, lc);
+                d.rect(r.x + r.w * f - u * 0.02f, r.y + r.h - in * 1.5f, u * 0.04f, u * 0.04f, lc);
+            }
+            Vec2 mast{r.x + r.w * 0.85f, r.y + r.h * 0.17f};
+            d.circle(mast, u * 0.08f, edge, 10);
+            d.circle(mast, u * 0.05f, tc, 10);
+            break;
+        }
+        case T_ARMORY: {
+            // Weapon racks under a team-colored roof, with a shield emblem.
+            d.rect(r.x, r.y, r.w, r.h * 0.3f, shade(tc, 0.75f));
+            for (int k = 0; k < 5; ++k) {
+                float x = r.x + r.w * (0.1f + 0.1f * k);
+                d.rect(x, r.y + r.h * 0.42f, u * 0.05f, r.h * 0.45f, dark);
+            }
+            Vec2 s{r.x + r.w * 0.78f, r.y + r.h * 0.62f};
+            d.polygon(s, u * 0.22f, 6, kPi / 6, edge);
+            d.polygon(s, u * 0.16f, 6, kPi / 6, tc);
+            break;
+        }
+        case T_MACHINE_SHOP: {
+            // A big gear beside a roll-up door.
+            d.rect(r.x + u * 0.08f, r.y + r.h * 0.35f, r.w * 0.45f, r.h * 0.65f - u * 0.06f, dark);
+            for (int k = 1; k < 4; ++k) d.rect(r.x + u * 0.08f, r.y + r.h * (0.35f + 0.15f * k), r.w * 0.45f, u * 0.025f, edge);
+            Vec2 gc{r.x + r.w * 0.76f, c.y};
+            float spin = realTime_ * 0.6f;
+            for (int k = 0; k < 8; ++k) {
+                Vec2 dir = fromAngle(spin + k * kPi / 4);
+                d.orientedRect(gc + dir * (u * 0.26f), dir, u * 0.06f, u * 0.05f, rgba(.6f, .62f, .66f));
+            }
+            d.circle(gc, u * 0.24f, rgba(.6f, .62f, .66f), 16);
+            d.circle(gc, u * 0.1f, tc, 12);
+            break;
+        }
+        case T_SKY_DOCK: {
+            // An open gantry with a team-colored wing emblem.
+            d.rect(r.x + u * 0.06f, r.y + u * 0.06f, r.w - u * 0.12f, r.h - u * 0.12f, rgba(.16f, .17f, .19f));
+            for (int k = 0; k < 4; ++k) {
+                float x = r.x + r.w * (0.15f + 0.23f * k);
+                d.rect(x, r.y + u * 0.06f, u * 0.05f, r.h - u * 0.12f, dark);
+            }
+            d.tri({c.x - r.w * 0.3f, c.y + u * 0.1f}, {c.x, c.y - u * 0.18f}, {c.x, c.y + u * 0.05f}, tc);
+            d.tri({c.x + r.w * 0.3f, c.y + u * 0.1f}, {c.x, c.y - u * 0.18f}, {c.x, c.y + u * 0.05f}, tc);
+            d.circle({c.x, c.y - u * 0.04f}, u * 0.07f, rgba(1, .85f, .3f), 10);
+            break;
+        }
         case T_SMELTER: {
             // Furnace with a glowing mouth on the left, smokestack on the right.
             float glow = 0.75f + 0.25f * std::sin(realTime_ * 4 + c.x);
@@ -273,8 +346,8 @@ void Game::renderWorld(Draw2D &d) {
     float vw = screenW_ / scale_, vh = screenH_ / scale_;
     int x0 = std::max(0, (int) std::floor(cam_.x / TILE));
     int y0 = std::max(0, (int) std::floor(cam_.y / TILE));
-    int x1 = std::min(MAP_W - 1, (int) std::floor((cam_.x + vw) / TILE));
-    int y1 = std::min(MAP_H - 1, (int) std::floor((cam_.y + vh) / TILE));
+    int x1 = std::min(mapW_ - 1, (int) std::floor((cam_.x + vw) / TILE));
+    int y1 = std::min(mapH_ - 1, (int) std::floor((cam_.y + vh) / TILE));
 
     // Terrain
     for (int y = y0; y <= y1; ++y) {
@@ -295,7 +368,7 @@ void Game::renderWorld(Draw2D &d) {
                 d.rect(px, py, TILE, TILE, rgba(.15f + sh, .135f + sh, .125f + sh));
                 d.circle({px + TILE * 0.5f, py + TILE * 0.45f}, TILE * 0.46f, rgba(.21f + sh, .19f + sh, .17f + sh), 10);
                 d.circle({px + TILE * 0.42f, py + TILE * 0.36f}, TILE * 0.22f, rgba(.26f + sh, .235f + sh, .21f + sh), 8);
-                if (y + 1 < MAP_H && terrain_[idx(x, y + 1)] == 0) {
+                if (y + 1 < mapH_ && terrain_[idx(x, y + 1)] == 0) {
                     d.rect(px, py + TILE, TILE, 5, rgba(0, 0, 0, .3f));
                 }
             }
@@ -319,11 +392,11 @@ void Game::renderWorld(Draw2D &d) {
         const Entity &e = ents_[id];
         if (!e.alive || !isBuilding(e) || !inView(e.pos, 4 * TILE)) continue;
         if (isDeposit(e.type) && (e.cover >= 0 || vis_[idx(e.tx, e.ty)] == 0)) continue;
-        if (e.owner == ENEMY && !e.seen) continue;
+        if (hostile(e.owner, PLAYER) && !e.seen) continue;
         const TypeDef &td = kTypes[e.type];
         Rectf r{e.tx * TILE + 2, e.ty * TILE + 2, td.tilesW * TILE - 4, td.tilesH * TILE - 4};
         if (selected[id]) {
-            Color sc = e.owner == PLAYER ? rgba(.3f, 1, .4f) : (e.owner == ENEMY ? rgba(1, .3f, .25f) : rgba(1, 1, .5f));
+            Color sc = relationColor(e.owner);
             d.rectOutline(r.x - 5, r.y - 5, r.w + 10, r.h + 10, 2.5f, sc);
         }
         if (e.type == T_ORE) {
@@ -379,23 +452,26 @@ void Game::renderWorld(Draw2D &d) {
         d.ring(e.pos, kAuraRadius, 1.5f, fade(tc, selected[id] ? .5f : .22f), 40);
     }
 
-    // Units
+    // Units: ground first, then airships over everything
+    for (int pass = 0; pass < 2; ++pass)
     for (int id: live_) {
         const Entity &e = ents_[id];
+        if (isAir(e.type) != (pass == 1)) continue;
         if (!e.alive || isBuilding(e) || inside(e) || !inView(e.pos, 40)) continue;
         if (e.owner != PLAYER && !visibleToPlayer(e)) continue;
         if (selected[id]) {
-            Color sc = e.owner == PLAYER ? rgba(.3f, 1, .4f) : rgba(1, .3f, .25f);
+            Color sc = relationColor(e.owner);
             d.ring(e.pos, unitRadius(e) + 4, 2, sc, 20);
         }
         drawUnitShape(d, e.type, e.owner, e.pos, 1.f, e.facing, e.cargo > 0, e.flash,
                       (int) e.passengers.size());
-        if (e.type == T_TANK && !e.passengers.empty()) {
-            // Seat pips: how many soldiers are inside.
-            float pw = 5, gap = 2, w = kTransportSlots * pw + (kTransportSlots - 1) * gap;
-            float x = e.pos.x - w * 0.5f, y = e.pos.y + unitRadius(e) + 4;
-            for (int i = 0; i < kTransportSlots; ++i) {
-                float px = x + i * (pw + gap);
+        if ((e.type == T_TANK || e.type == T_AIR_TRANSPORT) && !e.passengers.empty()) {
+            // Seat pips: how many soldiers are inside, in rows of up to six.
+            const int seats = seatsOf(e), cols = std::min(seats, 6);
+            float pw = 5, gap = 2, w = cols * pw + (cols - 1) * gap;
+            float x0 = e.pos.x - w * 0.5f, y0 = e.pos.y + unitRadius(e) + 4;
+            for (int i = 0; i < seats; ++i) {
+                float px = x0 + (i % cols) * (pw + gap), y = y0 + (i / cols) * (pw + gap);
                 d.rect(px - 1, y - 1, pw + 2, pw + 2, rgba(0, 0, 0, .7f));
                 if (i < (int) e.passengers.size()) d.rect(px, y, pw, pw, teamColor(e.owner));
             }
@@ -482,7 +558,7 @@ void Game::renderWorld(Draw2D &d) {
         drawHealthBar(d, top, w, e.hp / maxHp(e), isBuilding(e) ? 5 : 3.5f);
         if (isBuilding(e) && (!e.complete || !e.queue.empty() || e.upgrading) && e.owner == PLAYER) {
             float prog = !e.complete ? e.progress
-                                     : (e.upgrading ? e.trainT / kFortifyTime
+                                     : (e.upgrading ? e.trainT / std::max(1.f, e.upgradeTime)
                                                     : e.trainT / kTypes[e.queue.front()].buildTime);
             d.rect(top.x - w * 0.5f, top.y + 8, w, 4, rgba(0, 0, 0, .8f));
             d.rect(top.x - w * 0.5f, top.y + 8, w * clampf(prog, 0, 1), 4, rgba(.4f, .8f, 1));
@@ -494,8 +570,8 @@ void Game::renderWorld(Draw2D &d) {
 
 void Game::renderFog(Draw2D &d, int x0, int y0, int x1, int y1) {
     auto fogA = [&](int x, int y) {
-        x = std::min(std::max(x, 0), MAP_W - 1);
-        y = std::min(std::max(y, 0), MAP_H - 1);
+        x = std::min(std::max(x, 0), mapW_ - 1);
+        y = std::min(std::max(y, 0), mapH_ - 1);
         uint8_t v = vis_[idx(x, y)];
         return v == 0 ? 1.f : (v == 1 ? 0.5f : 0.f);
     };
@@ -557,12 +633,51 @@ void Game::renderHud(Draw2D &d) {
 
     d.text(clockText(gameTime_), 460 * u, ty, tp, rgba(.75f, .8f, .9f));
 
+    // Attack alerts: an arrow at the screen edge pointing at the fight when it's off screen,
+    // pulsing rings on it when it's in view, and a red flash around the edges at first.
+    if (pingT_ > 0 && screen_ == SCR_PLAY) {
+        Color ac = pingOwner_ == PLAYER ? rgba(1, .25f, .2f) : teamColor(pingOwner_);
+        float pulse = 0.55f + 0.45f * std::sin(realTime_ * 10);
+        if (pingT_ > 4.5f && pingOwner_ == PLAYER) {
+            float ea = (pingT_ - 4.5f) / 1.5f * .35f * pulse, ew = 10 * u;
+            d.rect(0, topH_, screenW_, ew, fade(ac, ea));
+            d.rect(0, panelY_ - ew, screenW_, ew, fade(ac, ea));
+            d.rect(0, topH_, ew, panelY_ - topH_, fade(ac, ea));
+            d.rect(screenW_ - ew, topH_, ew, panelY_ - topH_, fade(ac, ea));
+        }
+        Vec2 sp = toScreen(pingPos_);
+        if (onScreen(pingPos_)) {
+            for (int k = 0; k < 2; ++k) {
+                float f = std::fmod(realTime_ * 1.2f + k * 0.5f, 1.f);
+                d.ring(sp, (14 + 46 * f) * u, 3 * u, fade(ac, (1 - f) * .9f), 28);
+            }
+        } else {
+            Vec2 c{screenW_ * 0.5f, (topH_ + panelY_) * 0.5f};
+            Vec2 dir = normalize(sp - c);
+            float mx = 40 * u, hx = screenW_ * 0.5f - mx, hy = (panelY_ - topH_) * 0.5f - mx;
+            float k = std::min(hx / std::max(1e-3f, std::fabs(dir.x)), hy / std::max(1e-3f, std::fabs(dir.y)));
+            Vec2 tip = c + dir * k, side{-dir.y, dir.x};
+            float len = 34 * u, wid = 20 * u;
+            Vec2 base = tip - dir * len;
+            d.tri(tip + dir * 3 * u, base + side * (wid + 3 * u), base - side * (wid + 3 * u), rgba(0, 0, 0, .6f));
+            d.tri(tip, base + side * wid, base - side * wid, fade(ac, 0.5f + 0.5f * pulse));
+        }
+    }
     if (msgT_ > 0) {
         float a = std::min(1.f, msgT_ / 0.5f);
-        float px = 2.6f * u;
+        float px = (msgIsAlert_ ? 3.f : 2.6f) * u;
         float w = Draw2D::textWidth(msg_, px);
-        d.rect(screenW_ * 0.5f - w * 0.5f - 12 * u, topH_ + 10 * u, w + 24 * u, 7 * px + 16 * u, rgba(0, 0, 0, .55f * a));
-        d.textCentered(msg_, screenW_ * 0.5f, topH_ + 18 * u, px, fade(rgba(1, .9f, .5f), a));
+        msgRect_ = {screenW_ * 0.5f - w * 0.5f - 12 * u, topH_ + 10 * u, w + 24 * u, 7 * px + 16 * u};
+        if (msgIsAlert_) {
+            float pulse = 0.6f + 0.4f * std::sin(realTime_ * 10);
+            Color ac = pingOwner_ == PLAYER ? rgba(1, .25f, .2f) : teamColor(pingOwner_);
+            d.rect(msgRect_, fade(shade(ac, 0.35f), .85f * a));
+            d.rectOutline(msgRect_, 2.5f * u, fade(ac, a * pulse));
+            d.textCentered(msg_, screenW_ * 0.5f, topH_ + 18 * u, px, fade(kWhite, a));
+        } else {
+            d.rect(msgRect_, rgba(0, 0, 0, .55f * a));
+            d.textCentered(msg_, screenW_ * 0.5f, topH_ + 18 * u, px, fade(rgba(1, .9f, .5f), a));
+        }
     }
     if (mode_ == MODE_PLACE) {
         d.textCentered("TAP THE MAP TO PLACE - DRAG TO ADJUST", screenW_ * 0.5f, panelY_ - 26 * u, 2 * u,
@@ -597,9 +712,20 @@ void Game::renderHud(Draw2D &d) {
         d.rect(b.r, bg);
         d.rectOutline(b.r, 1.5f * u, b.enabled ? rgba(.3f, .5f, .75f) : rgba(.2f, .2f, .24f));
         Color txt = b.enabled ? kWhite : rgba(.45f, .45f, .5f);
-        if (b.action == A_IDLE || b.action == A_ARMY) {
+        if (b.action == A_IDLE || b.action == A_ARMY || b.action == A_SPEED || b.action == A_PAUSE) {
             float px = 2 * u;
             d.textCentered(b.label, b.r.x + b.r.w * 0.5f, b.r.y + (b.r.h - 7 * px) * 0.5f, px, txt);
+            continue;
+        }
+        if (b.action == A_SQUAD) {
+            // Squad number on the left, how many are in it on the right ("+" when empty).
+            bool empty = b.sub == "+";
+            float px = 2.4f * u, py = b.r.y + (b.r.h - 7 * px) * 0.5f;
+            d.text(b.label, b.r.x + 7 * u, py, px, empty ? rgba(.6f, .65f, .75f) : rgba(.45f, .95f, .55f));
+            float sp = 1.7f * u;
+            float sw = Draw2D::textWidth(b.sub, sp);
+            d.text(b.sub, b.r.x + b.r.w - 6 * u - sw, b.r.y + (b.r.h - 7 * sp) * 0.5f + 1 * u, sp,
+                   empty ? rgba(.5f, .55f, .65f) : kWhite);
             continue;
         }
         Vec2 ic{b.r.x + b.r.w * 0.5f, b.r.y + b.r.h * 0.26f};
@@ -616,6 +742,32 @@ void Game::renderHud(Draw2D &d) {
                     d.rect(a.x - 2 * u, a.y - is * 0.05f, 4 * u, is * 0.4f, c);
                 }
                 break;
+            case A_RESEARCH: {
+                drawIcon(d, b.param, PLAYER, ic, is);
+                Color c = rgba(1, .85f, .3f);
+                Vec2 a = ic + Vec2(is * 0.75f, -is * 0.1f);
+                if (b.arg == UK_WEAPONS) {   // a blade
+                    d.line(a + Vec2(-is * 0.2f, is * 0.3f), a + Vec2(is * 0.2f, -is * 0.3f), 3 * u, c);
+                    d.line(a + Vec2(-is * 0.22f, 0), a + Vec2(0, is * 0.2f), 3 * u, c);
+                } else if (b.arg == UK_ARMOR) {   // a shield
+                    d.polygon(a, is * 0.28f, 6, kPi / 6, c);
+                    d.polygon(a, is * 0.16f, 6, kPi / 6, rgba(.13f, .16f, .21f));
+                } else {                          // cargo bay: a plus
+                    d.rect(a.x - is * 0.25f, a.y - 2 * u, is * 0.5f, 4 * u, c);
+                    d.rect(a.x - 2 * u, a.y - is * 0.25f, 4 * u, is * 0.5f, c);
+                }
+                break;
+            }
+            case A_SELF_DESTRUCT: {
+                float pulse = b.warn ? 0.6f + 0.4f * std::sin(realTime_ * 12) : 1.f;
+                Color c = rgba(1, .3f * pulse, .2f * pulse);
+                for (int k = 0; k < 8; ++k) {
+                    Vec2 dir = fromAngle(k * kPi / 4);
+                    d.line(ic + dir * (is * 0.22f), ic + dir * (is * 0.48f), 3 * u, c);
+                }
+                d.circle(ic, is * 0.2f, c, 16);
+                break;
+            }
             case A_CATEGORY:
                 if (b.param != T_COUNT) {
                     drawIcon(d, b.param, PLAYER, ic, is);
@@ -678,17 +830,17 @@ void Game::renderHud(Draw2D &d) {
 
 void Game::renderMinimap(Draw2D &d) {
     const Rectf &m = minimap_;
-    float sx = m.w / MAP_W, sy = m.h / MAP_H;
+    float sx = m.w / mapW_, sy = m.h / mapH_;
     d.rect(m.x - 2, m.y - 2, m.w + 4, m.h + 4, rgba(.2f, .22f, .28f));
     d.rect(m, kBlack);
     // Terrain with fog, run-length encoded per row.
-    for (int y = 0; y < MAP_H; ++y) {
+    for (int y = 0; y < mapH_; ++y) {
         int x = 0;
-        while (x < MAP_W) {
+        while (x < mapW_) {
             int i = idx(x, y);
             uint8_t v = vis_[i], t = terrain_[i];
             int x2 = x + 1;
-            while (x2 < MAP_W && vis_[idx(x2, y)] == v && terrain_[idx(x2, y)] == t) ++x2;
+            while (x2 < mapW_ && vis_[idx(x2, y)] == v && terrain_[idx(x2, y)] == t) ++x2;
             if (v != 0) {
                 float k = v == 2 ? 1.f : 0.55f;
                 Color c = t ? rgba(.14f * k, .13f * k, .12f * k) : rgba(.36f * k, .31f * k, .24f * k);
@@ -703,7 +855,7 @@ void Game::renderMinimap(Draw2D &d) {
         if (!e.alive) continue;
         if (isBuilding(e)) {
             if (isDeposit(e.type) && (e.cover >= 0 || vis_[idx(e.tx, e.ty)] == 0)) continue;
-            if (e.owner == ENEMY && !e.seen) continue;
+            if (hostile(e.owner, PLAYER) && !e.seen) continue;
             const TypeDef &td = kTypes[e.type];
             Color c = e.type == T_ORE ? rgba(.85f, .55f, .3f)
                                       : (e.type == T_OIL ? rgba(.6f, .5f, .75f) : teamColor(e.owner));
@@ -717,7 +869,9 @@ void Game::renderMinimap(Draw2D &d) {
     if (pingT_ > 0) {
         Vec2 p{m.x + pingPos_.x / TILE * sx, m.y + pingPos_.y / TILE * sy};
         float k = std::fmod(pingT_, 1.f);
-        d.ring(p, (4 + 14 * (1 - k)) * ui_, 2 * ui_, fade(rgba(1, .3f, .25f), k), 20);
+        Color pc = pingOwner_ == PLAYER ? rgba(1, .3f, .25f) : teamColor(pingOwner_);
+        d.ring(p, (4 + 14 * (1 - k)) * ui_, 2 * ui_, fade(pc, k), 20);
+        d.ring(p, (10 + 22 * (1 - k)) * ui_, 1.5f * ui_, fade(pc, k * .6f), 24);
     }
     // Camera frustum
     float cx = m.x + cam_.x / TILE * sx, cy = m.y + (cam_.y + topH_ / scale_) / TILE * sy;
@@ -744,7 +898,7 @@ void Game::renderSelectionInfo(Draw2D &d) {
     if (sel_.size() == 1) {
         const Entity &e = ents_[sel_[0]];
         const TypeDef &td = kTypes[e.type];
-        d.text(td.name, r.x + pad, r.y + pad, 2.6f * u, e.owner == ENEMY ? rgba(1, .5f, .45f) : kWhite);
+        d.text(td.name, r.x + pad, r.y + pad, 2.6f * u, e.owner == PLAYER || e.owner < 0 ? kWhite : mix(relationColor(e.owner), kWhite, .3f));
         float iconS = std::min(64 * u, r.h - 50 * u);
         Vec2 ic{r.x + pad + iconS * 0.5f, r.y + 34 * u + iconS * 0.5f};
         d.rect(ic.x - iconS * 0.5f, ic.y - iconS * 0.5f, iconS, iconS, rgba(.1f, .12f, .15f));
@@ -774,6 +928,10 @@ void Game::renderSelectionInfo(Draw2D &d) {
                 d.text(buf, tx, ly, 1.7f * u, dim);
                 ly += 22 * u;
             }
+            if (td.damage > 0 || e.kills > 0) {
+                d.text("KILLS " + std::to_string(e.kills), tx + tw - Draw2D::textWidth("KILLS " + std::to_string(e.kills), 1.7f * u),
+                       tyy + 16 * u, 1.7f * u, e.kills > 0 ? rgba(1, .8f, .3f) : dim);
+            }
             const char *status = "IDLE";
             switch (e.order) {
                 case O_MOVE: status = "MOVING"; break;
@@ -791,12 +949,19 @@ void Game::renderSelectionInfo(Draw2D &d) {
                 d.text(status, tx, ly, 1.7f * u, rgba(.5f, .9f, 1));
                 ly += 22 * u;
             }
-            if (e.type == T_OFFICER) {
+            if (e.type == T_AIR_HEAVY) {
+                d.text("BOMBS GROUND TARGETS ONLY", tx, ly, 1.5f * u, rgba(1, .85f, .4f));
+            } else if (e.type == T_AIR_LIGHT) {
+                d.text("HITS AIR AND GROUND", tx, ly, 1.5f * u, rgba(1, .85f, .4f));
+            } else if (e.type == T_AIR_SCOUT) {
+                d.text("FAST - SEES FAR - UNARMED", tx, ly, 1.5f * u, rgba(1, .85f, .4f));
+            } else if (e.type == T_OFFICER) {
                 d.text("AURA: +25% DMG, FIRE RATE, +1 ARMOR", tx, ly, 1.5f * u, rgba(1, .85f, .4f));
             } else if (isTransport(e.type)) {
                 std::string seats = "PASSENGERS " + std::to_string(e.passengers.size()) + "/" +
-                                    std::to_string(kTransportSlots);
+                                    std::to_string(seatsOf(e));
                 if (e.type == T_ROVER) seats += " - THEY FIRE FROM INSIDE";
+                if (e.type == T_AIR_TRANSPORT) seats += " - SOLDIERS OR WORKERS";
                 d.text(seats, tx, ly, 1.5f * u, rgba(.45f, .95f, .55f));
             }
             return;
@@ -805,6 +970,10 @@ void Game::renderSelectionInfo(Draw2D &d) {
             d.text("UNDER CONSTRUCTION " + std::to_string((int) (e.progress * 100)) + "%", tx, ly, 1.7f * u,
                    rgba(1, .85f, .4f));
             return;
+        }
+        if (td.damage > 0 || e.kills > 0) {
+            d.text("KILLS " + std::to_string(e.kills), tx + tw - Draw2D::textWidth("KILLS " + std::to_string(e.kills), 1.7f * u),
+                   tyy + 16 * u, 1.7f * u, e.kills > 0 ? rgba(1, .8f, .3f) : dim);
         }
         if (td.supplyProvided > 0) {
             d.text("PROVIDES " + std::to_string(td.supplyProvided) + " SUPPLY", tx, ly, 1.7f * u, dim);
@@ -815,7 +984,7 @@ void Game::renderSelectionInfo(Draw2D &d) {
                 d.text("ORE LEFT " + std::to_string(dep->amount) + " - MINED HERE YIELDS +60%", tx, ly, 1.6f * u,
                        rgba(1, .7f, .4f));
             } else if (dep->amount > 0) {
-                d.text("PUMPING FUEL - " + std::to_string(dep->amount) + " OIL LEFT", tx, ly, 1.6f * u,
+                d.text("OIL LEFT " + std::to_string(dep->amount) + " - SEND 2 WORKERS TO DRAW FUEL", tx, ly, 1.6f * u,
                        rgba(1, .72f, .2f));
             } else {
                 d.text("OIL DEPLETED", tx, ly, 1.6f * u, rgba(1, .45f, .4f));
@@ -824,7 +993,7 @@ void Game::renderSelectionInfo(Draw2D &d) {
         }
         if (e.type == T_BUNKER) {
             int n = (int) e.passengers.size();
-            d.text("LEVEL " + std::to_string(e.level) + "/" + std::to_string(kBunkerMaxLevel) + "  ARMOR " +
+            d.text("LEVEL " + std::to_string(e.level) + "/" + std::to_string(maxFortify(e.type)) + "  ARMOR " +
                    std::to_string((int) armorOf(e)) + "  RANGE " + std::to_string((int) (td.range / TILE)),
                    tx, ly, 1.7f * u, dim);
             ly += 22 * u;
@@ -836,7 +1005,32 @@ void Game::renderSelectionInfo(Draw2D &d) {
             if (e.owner == PLAYER && e.upgrading) {
                 d.text("FORTIFYING TO LEVEL " + std::to_string(e.level + 1), tx, ly, 1.6f * u, rgba(.5f, .9f, 1));
                 d.rect(tx, ly + 16 * u, tw, 6 * u, rgba(0, 0, 0, .8f));
-                d.rect(tx, ly + 16 * u, tw * clampf(e.trainT / kFortifyTime, 0, 1), 6 * u, rgba(.4f, .8f, 1));
+                d.rect(tx, ly + 16 * u, tw * clampf(e.trainT / std::max(1.f, e.upgradeTime), 0, 1), 6 * u, rgba(.4f, .8f, 1));
+            }
+        } else if (e.type == T_HQ) {
+            d.text("REINFORCED " + std::to_string(e.level) + "/" + std::to_string(maxFortify(T_HQ)) + "  ARMOR " +
+                   std::to_string((int) armorOf(e)) + "  BLAST RADIUS " + std::to_string((int) (kSelfDestructRadius / TILE)),
+                   tx, ly, 1.6f * u, dim);
+            ly += 22 * u;
+            if (e.owner == PLAYER && e.upgrading) {
+                d.text("REINFORCING TO LEVEL " + std::to_string(e.level + 1), tx, ly, 1.6f * u, rgba(.5f, .9f, 1));
+                d.rect(tx, ly + 16 * u, tw, 6 * u, rgba(0, 0, 0, .8f));
+                d.rect(tx, ly + 16 * u, tw * clampf(e.trainT / std::max(1.f, e.upgradeTime), 0, 1), 6 * u, rgba(.4f, .8f, 1));
+                ly += 30 * u;
+            }
+        } else if (int line = researchLine(e.type); line >= 0) {
+            std::string lv = "WEAPONS " + std::to_string(upg_[e.owner][line][0]) + "/" + std::to_string(kMaxUpgrade) + "   ARMOR " +
+                             std::to_string(upg_[e.owner][line][1]) + "/" + std::to_string(kMaxUpgrade);
+            if (line == U_AIR) lv += "   CARGO " + std::to_string(upg_[e.owner][line][2]) + "/" + std::to_string(kMaxUpgrade);
+            d.text(lv, tx, ly, 1.7f * u, dim);
+            ly += 22 * u;
+            if (e.owner == PLAYER && e.upgrading) {
+                static const char *kName[4] = {"", "WEAPONS ", "ARMOR ", "CARGO BAY "};
+                d.text(std::string("RESEARCHING ") + kName[e.research] +
+                       std::to_string(upg_[e.owner][line][e.research - 1] + 1), tx, ly, 1.6f * u, rgba(.5f, .9f, 1));
+                d.rect(tx, ly + 16 * u, tw, 6 * u, rgba(0, 0, 0, .8f));
+                d.rect(tx, ly + 16 * u, tw * clampf(e.trainT / std::max(1.f, e.upgradeTime), 0, 1), 6 * u, rgba(.4f, .8f, 1));
+                ly += 30 * u;
             }
         } else if (td.damage > 0) {
             d.text("DMG " + std::to_string((int) td.damage) + "  RANGE " + std::to_string((int) (td.range / TILE)),
@@ -875,6 +1069,10 @@ void Game::renderSelectionInfo(Draw2D &d) {
         d.rect(c, rgba(.1f, .12f, .15f));
         drawIcon(d, e.type, e.owner, {c.x + c.w * 0.5f, c.y + c.h * 0.42f}, c.w * 0.6f);
         drawHealthBar(d, {c.x + c.w * 0.5f, c.y + c.h - 6 * u}, c.w - 8 * u, e.hp / maxHp(e), 3 * u);
+        if (e.kills > 0) {
+            std::string k = std::to_string(e.kills);
+            d.text(k, c.x + c.w - 2 * u - Draw2D::textWidth(k, 1.3f * u), c.y + 2 * u, 1.3f * u, rgba(1, .8f, .3f));
+        }
     }
 }
 
@@ -882,58 +1080,117 @@ void Game::renderSelectionInfo(Draw2D &d) {
 // Screens
 // ---------------------------------------------------------------------------------------------
 
-void Game::renderTitle(Draw2D &d) {
-    float u = ui_;
-    d.rect(0, 0, screenW_, screenH_, rgba(.02f, .03f, .07f));
-    Rng r(1234);
-    for (int i = 0; i < 220; ++i) {
-        float x = r.f() * screenW_, y = r.f() * screenH_, s = r.range(1, 2.6f) * u;
-        float tw = 0.55f + 0.45f * std::sin(realTime_ * r.range(0.5f, 2.5f) + i);
-        d.rect(x, y, s, s, rgba(.8f, .85f, 1, tw));
-    }
-    Vec2 planet{screenW_ * 0.84f, screenH_ * 1.05f};
-    float pr = screenH_ * 0.55f;
-    d.circle(planet, pr * 1.04f, rgba(.3f, .5f, 1, .12f), 64);
-    d.circle(planet, pr, rgba(.22f, .15f, .12f), 64);
-    d.circle(planet + Vec2(-pr * 0.1f, -pr * 0.1f), pr * 0.88f, rgba(.32f, .22f, .16f), 64);
-    d.circle(planet + Vec2(-pr * 0.3f, -pr * 0.35f), pr * 0.2f, rgba(.26f, .18f, .13f), 32);
-
-    float tpx = std::min(10 * u, screenW_ / (13 * 6.f + 4));
-    d.textCentered("ASTRA PUGNA", screenW_ * 0.5f + 4 * u, screenH_ * 0.16f + 4 * u, tpx, rgba(0, 0, 0, .6f));
-    d.textCentered("ASTRA PUGNA", screenW_ * 0.5f, screenH_ * 0.16f, tpx, rgba(.4f, .75f, 1));
-    d.textCentered("A REAL-TIME STRATEGY GAME", screenW_ * 0.5f, screenH_ * 0.16f + 9 * tpx, 2.4f * u,
-                   rgba(.75f, .8f, .9f));
-
-    Rectf b[3];
-    titleButtons(b);
-    d.textCentered("CHOOSE DIFFICULTY", screenW_ * 0.5f, b[0].y - 34 * u, 2.2f * u, rgba(.7f, .75f, .85f));
-    const char *names[3] = {"EASY", "NORMAL", "HARD"};
-    const Color cols[3] = {rgba(.3f, .85f, .45f), rgba(.35f, .65f, 1), rgba(1, .4f, .3f)};
-    for (int i = 0; i < 3; ++i) {
-        bool pressed = numTouches_ > 0 && b[i].contains(touches_[0].cur);
-        d.rect(b[i], pressed ? shade(cols[i], 0.5f) : rgba(.08f, .1f, .14f, .9f));
-        d.rectOutline(b[i], 3 * u, cols[i]);
-        d.textCentered(names[i], b[i].x + b[i].w * 0.5f, b[i].y + (b[i].h - 21 * u) * 0.5f, 3 * u, kWhite);
-    }
-    d.textCentered("MINE ORE - PUMP OIL - BUILD AN ARMY - DESTROY EVERY ENEMY STRUCTURE\n", screenW_ * 0.5f,
-                   screenH_ * 0.76f, 1.9f * u, rgba(.85f, .85f, .9f));
-    d.textCentered("TAP: SELECT / COMMAND    HOLD + DRAG: BOX SELECT    DRAG: SCROLL    PINCH: ZOOM",
-                   screenW_ * 0.5f, screenH_ * 0.76f + 30 * u, 1.6f * u, rgba(.6f, .65f, .75f));
+Color Game::relationColor(int owner) const {
+    if (owner == PLAYER) return rgba(.3f, 1, .4f);
+    if (allied(owner, PLAYER)) return rgba(.4f, .85f, 1);
+    if (hostile(owner, PLAYER)) return rgba(1, .3f, .25f);
+    return rgba(1, 1, .5f);
 }
 
 void Game::renderEnd(Draw2D &d) {
-    float u = ui_;
-    float a = std::min(1.f, endTimer_);
-    d.rect(0, 0, screenW_, screenH_, rgba(0, 0, 0, .65f * a));
+    const float u = ui_, cx = screenW_ * 0.5f;
+    const float a = std::min(1.f, endTimer_ * 1.5f);
+    d.rect(0, 0, screenW_, screenH_, rgba(.01f, .02f, .04f, .9f * a));
+    const Color dim = rgba(.6f, .65f, .75f);
+
     const char *title = victory_ ? "VICTORY" : "DEFEAT";
     Color col = victory_ ? rgba(.4f, 1, .5f) : rgba(1, .35f, .3f);
-    float tpx = 12 * u;
-    d.textCentered(title, screenW_ * 0.5f, screenH_ * 0.26f, tpx, fade(col, a));
-    std::string stats = "GAME TIME " + clockText(gameTime_) + "\nYOUR LOSSES " + std::to_string(lost_[PLAYER]) +
-                        "\nENEMY LOSSES " + std::to_string(lost_[ENEMY]);
-    d.textCentered(stats, screenW_ * 0.5f, screenH_ * 0.26f + 12 * tpx, 2.6f * u, fade(kWhite, a));
+    d.textCentered(title, cx, 22 * u, 7 * u, fade(col, a));
+    d.textCentered("MATCH TIME " + clockText(gameTime_), cx, 80 * u, 2 * u, fade(dim, a));
+
+    // Table: one row per player.
+    static const char *kSides[MAX_PLAYERS] = {"BLUE", "RED", "GREEN", "GOLD", "PURPLE", "ORANGE", "TEAL", "PINK"};
+    const char *heads[] = {"PLAYER", "PLAYED AS", "BUILT", "LOST", "KILLS", "BUILT", "LOST", "RAZED", "ORE", "FUEL"};
+    const float colX[] = {0, 230, 400, 480, 560, 660, 740, 820, 920, 1020};
+    const float x0 = cx - 560 * u, hp = 1.6f * u;
+    float y = 112 * u;
+    d.text("UNITS", x0 + 400 * u, y - 18 * u, 1.3f * u, fade(dim, a * .7f));
+    d.text("STRUCTURES", x0 + 660 * u, y - 18 * u, 1.3f * u, fade(dim, a * .7f));
+    d.text("GATHERED", x0 + 920 * u, y - 18 * u, 1.3f * u, fade(dim, a * .7f));
+    for (int c = 0; c < 10; ++c) d.text(heads[c], x0 + colX[c] * u, y, hp, fade(dim, a));
+    d.rect(x0, y + 15 * u, 1120 * u, 1.5f * u, fade(rgba(.3f, .5f, .75f), a));
+    y += 26 * u;
+    int rows = 0;
+    for (int i = 0; i < MAX_PLAYERS; ++i) {
+        if (!active(i)) continue;
+        const MatchStats &s = stats_[i];
+        std::string who = std::string(kSides[i]) + (i == PLAYER ? " (YOU)" : allied(i, PLAYER) ? " (ALLY)" : " (ENEMY)");
+        std::string style = pl_[i].human ? "-" : aiStyleName(pl_[i].brain.style);
+        std::string cells[] = {who, style, std::to_string(s.unitsBuilt), std::to_string(s.unitsLost),
+                               std::to_string(s.kills), std::to_string(s.buildingsBuilt), std::to_string(s.buildingsLost),
+                               std::to_string(s.razed), std::to_string(s.oreMined), std::to_string(s.fuelMined)};
+        if (i == PLAYER) d.rect(x0 - 6 * u, y - 5 * u, 1132 * u, 22 * u, fade(rgba(.2f, .45f, .25f, .35f), a));
+        for (int c = 0; c < 10; ++c) {
+            Color cc = c == 0 ? teamColor(i) : (pl_[i].alive ? kWhite : rgba(.6f, .6f, .65f));
+            d.text(cells[c], x0 + colX[c] * u, y, hp, fade(cc, a));
+        }
+        y += 24 * u;
+        ++rows;
+    }
+
+    // Army size over time, one line per player.
+    Rectf g{x0 + 40 * u, y + 34 * u, 1080 * u, 0};
+    g.h = std::max(80 * u, screenH_ - 70 * u - g.y);
+    d.text("ARMY SIZE OVER TIME", x0, g.y - 22 * u, 1.6f * u, fade(dim, a));
+    d.rect(g, fade(rgba(.05f, .07f, .1f, .9f), a));
+    d.rectOutline(g, 1.5f * u, fade(rgba(.2f, .26f, .35f), a));
+    size_t samples = 0;
+    int peak = 10;
+    for (int i = 0; i < MAX_PLAYERS; ++i) {
+        if (!active(i)) continue;
+        samples = std::max(samples, armyHist_[i].size());
+        for (uint16_t v: armyHist_[i]) peak = std::max(peak, (int) v);
+    }
+    peak = (peak + 9) / 10 * 10;
+    for (int k = 1; k < 4; ++k) {
+        float gy = g.y + g.h * k / 4.f;
+        d.rect(g.x, gy, g.w, 1 * u, fade(rgba(.2f, .25f, .32f, .6f), a));
+    }
+    d.text(std::to_string(peak), g.x - 36 * u, g.y, 1.4f * u, fade(dim, a));
+    d.text("0", g.x - 18 * u, g.y + g.h - 10 * u, 1.4f * u, fade(dim, a));
+    d.text(clockText(gameTime_), g.x + g.w - Draw2D::textWidth(clockText(gameTime_), 1.4f * u), g.y + g.h + 6 * u, 1.4f * u,
+           fade(dim, a));
+    if (samples >= 2) {
+        // Draw the lines in from left to right as the screen opens.
+        float reveal = std::min(1.f, endTimer_ / 1.2f);
+        for (int i = MAX_PLAYERS - 1; i >= 0; --i) {   // you on top
+            if (!active(i) || armyHist_[i].size() < 2) continue;
+            const auto &hst = armyHist_[i];
+            float thick = (i == PLAYER ? 3.f : 2.f) * u;
+            for (size_t k = 1; k < hst.size(); ++k) {
+                float f0 = (float) (k - 1) / (float) (samples - 1), f1 = (float) k / (float) (samples - 1);
+                if (f0 > reveal) break;
+                Vec2 p0{g.x + g.w * f0, g.y + g.h * (1 - hst[k - 1] / (float) peak)};
+                Vec2 p1{g.x + g.w * f1, g.y + g.h * (1 - hst[k] / (float) peak)};
+                d.line(p0, p1, thick, fade(teamColor(i), a));
+            }
+        }
+    } else {
+        d.textCentered("MATCH TOO SHORT TO CHART", g.x + g.w * 0.5f, g.y + g.h * 0.5f - 6 * u, 1.6f * u, fade(dim, a));
+    }
+
     if (endTimer_ > 1.5f && std::fmod(realTime_, 1.2f) < 0.8f) {
-        d.textCentered("TAP TO CONTINUE", screenW_ * 0.5f, screenH_ * 0.72f, 2.4f * u, rgba(.8f, .85f, 1));
+        d.textCentered("TAP TO CONTINUE", cx, screenH_ - 34 * u, 2 * u, rgba(.8f, .85f, 1));
+    }
+}
+
+void Game::renderPause(Draw2D &d) {
+    const float u = ui_, cx = screenW_ * 0.5f;
+    d.rect(0, 0, screenW_, screenH_, rgba(0, 0, 0, .6f));
+    std::vector<MenuButton> bs;
+    pauseButtons(bs);
+    float top = bs.empty() ? screenH_ * 0.3f : bs[0].r.y;
+    d.textCentered("PAUSED", cx, top - 70 * u, 5 * u, rgba(.4f, .75f, 1));
+    d.textCentered("SQUADS: TAP 1-5 TO SAVE OR SELECT - TAP TWICE TO FIND - HOLD TO REPLACE", cx, top - 26 * u,
+                   1.5f * u, rgba(.6f, .65f, .75f));
+    for (const MenuButton &b: bs) {
+        bool pressed = numTouches_ > 0 && b.r.contains(touches_[0].cur) && b.r.contains(touches_[0].start);
+        bool danger = b.label.find("SURRENDER") != std::string::npos;
+        Color edge = danger ? rgba(1, .4f, .35f) : rgba(.4f, .75f, 1);
+        d.rect(b.r, pressed ? shade(edge, 0.45f) : rgba(.08f, .1f, .14f, .95f));
+        d.rectOutline(b.r, 2.5f * u, edge);
+        float px = 2.6f * u;
+        d.textCentered(b.label, b.r.x + b.r.w * 0.5f, b.r.y + (b.r.h - 7 * px) * 0.5f, px, kWhite);
     }
 }
 
@@ -944,9 +1201,9 @@ void Game::render(Draw2D &d, int width, int height) {
     glClearColor(.02f, .02f, .03f, 1);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    if (screen_ == SCR_TITLE) {
+    if (screen_ != SCR_PLAY && screen_ != SCR_END) {
         d.setView(0, 0, screenW_, screenH_);
-        renderTitle(d);
+        renderMenu(d);
         d.flush();
         return;
     }
@@ -960,6 +1217,7 @@ void Game::render(Draw2D &d, int width, int height) {
     renderWorld(d);
     d.setView(0, 0, screenW_, screenH_);
     renderHud(d);
+    if (screen_ == SCR_PLAY && paused_) renderPause(d);
     if (screen_ == SCR_END) renderEnd(d);
     d.flush();
 }

@@ -4,6 +4,7 @@
 #include <game-activity/GameActivity.h>
 
 #include "AndroidOut.h"
+#include "Audio.h"
 #include "Game.h"
 #include "Renderer.h"
 
@@ -38,6 +39,14 @@ void handle_cmd(android_app *pApp, int32_t cmd) {
                 delete pRenderer;
             }
             break;
+        case APP_CMD_PAUSE:
+            // Leaving the app: save the match in case Android closes us, and go quiet.
+            if (gGame) gGame->onPause();
+            audio::pause();
+            break;
+        case APP_CMD_RESUME:
+            audio::resume();
+            break;
         default:
             break;
     }
@@ -65,7 +74,12 @@ void android_main(struct android_app *pApp) {
     // Can be removed, useful to ensure your code is running
     aout << "Welcome to android_main" << std::endl;
 
-    if (!gGame) gGame = new Game();
+    if (!gGame) {
+        gGame = new Game();
+        if (pApp->activity->internalDataPath) gGame->setDataPath(pApp->activity->internalDataPath);
+    }
+
+    audio::init();
 
     // Register an event handler for Android events
     pApp->onAppCmd = handle_cmd;
@@ -107,6 +121,8 @@ void android_main(struct android_app *pApp) {
                     }
             }
         }
+
+        audio::poll();
 
         // Check if any user data is associated. This is assigned in handle_cmd
         if (pApp->userData) {
