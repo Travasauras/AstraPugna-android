@@ -11,6 +11,7 @@
 //   O  work suit          o  work suit shadow
 //   S  skin               s  skin shadow
 //   Y  gold / hazard      W  white
+//   R  red (medic cross)  F  flame
 
 struct Sprite {
     int w, h;

@@ -21,6 +21,7 @@ add_library(astrapugna SHARED
         GameMenu.cpp
         GameRender.cpp
         GameSave.cpp
+        GameUnits.cpp
         Audio.cpp
         Sprites.cpp)
 
@@ -44,4 +45,5 @@ target_link_libraries(astrapugna
         android
         aaudio
         log)
+
 

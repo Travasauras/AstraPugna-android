@@ -7,35 +7,68 @@
 
 // clang-format off
 const TypeDef kTypes[T_COUNT] = {
-//   name                bld    rad  tw th  hp    arm  speed  range      dmg  cd     splash sight      cost fuel sup prov time  requires    producer
-    {"WORKER",           false, 9,   0, 0,  40,   0,   88,    6,         5,   1.1f,  0,     7 * TILE,  50,  0,   1,  0,   10,  T_COUNT,    T_HQ},
-    {"GRUNT",            false, 9,   0, 0,  45,   0,   80,    5 * TILE,  6,   0.8f,  0,     9 * TILE,  50,  0,   1,  0,   14,  T_COUNT,    T_BARRACKS},
-    {"SHARPSHOOTER",     false, 9,   0, 0,  35,   0,   72,    8 * TILE,  24,  2.4f,  0,     10 * TILE, 75, 15,   1,  0,   20,  T_COUNT,    T_BARRACKS},
-    {"OFFICER",          false, 9,   0, 0,  60,   1,   80,    4 * TILE,  4,   1.0f,  0,     9 * TILE,  100, 25,   2,  0,   24,  T_FACTORY,  T_BARRACKS},
-    {"TANK",             false, 15,  0, 0,  160,  1,   64,    7 * TILE,  28,  2.2f,  40,    10 * TILE, 150, 100,  3,  0,   24,  T_COUNT,    T_FACTORY},
-    {"ROVER",            false, 13,  0, 0,  120,  1,   128,   0,         0,   0,     0,     9 * TILE,  100, 50,  2,  0,   18,  T_COUNT,    T_FACTORY},
+//   name                bld    rad  tw th  hp    arm  speed  range      dmg  cd     splash sight      cost fuel sup prov time  requires        producer
+    {"WORKER",           false, 9,   0, 0,  40,   0,   88,    6,         5,   1.1f,  0,     7 * TILE,  50,  0,   1,  0,   10,  T_COUNT,        T_HQ},
+    {"GRUNT",            false, 9,   0, 0,  45,   0,   80,    5 * TILE,  6,   0.8f,  0,     9 * TILE,  50,  0,   1,  0,   14,  T_COUNT,        T_BARRACKS},
+    {"SHARPSHOOTER",     false, 9,   0, 0,  35,   0,   72,    8 * TILE,  24,  2.4f,  0,     10 * TILE, 75,  15,  1,  0,   20,  T_COUNT,        T_BARRACKS},
+    {"OFFICER",          false, 9,   0, 0,  60,   1,   80,    4 * TILE,  4,   1.0f,  0,     9 * TILE,  100, 25,  2,  0,   24,  T_FACTORY,      T_BARRACKS},
+    // Rockets: triple damage to vehicles and airships, slow to reload.
+    {"ROCKET TROOPER",   false, 9,   0, 0,  50,   0,   74,    6 * TILE,  10,  2.0f,  0,     9 * TILE,  75,  25,  1,  0,   20,  T_COUNT,        T_BARRACKS},
+    // Medics heal nearby soldiers; unarmed.
+    {"FIELD MEDIC",      false, 9,   0, 0,  45,   0,   82,    3 * TILE,  0,   0,     0,     8 * TILE,  75,  15,  1,  0,   18,  T_COUNT,        T_BARRACKS},
+    // Flamers: short range, splash; extra damage to soldiers and bunkers. Can't hit airships.
+    {"FLAMER",           false, 9,   0, 0,  70,   1,   76,    2.5f * TILE, 7, 0.35f, 24,    8 * TILE,  75,  25,  1,  0,   18,  T_COUNT,        T_BARRACKS},
+    // Infiltrators hide when still and plant charges on structures.
+    {"INFILTRATOR",      false, 9,   0, 0,  40,   0,   90,    1 * TILE,  0,   0,     0,     9 * TILE,  100, 50,  1,  0,   22,  T_ARMORY,       T_BARRACKS},
+    {"TANK",             false, 15,  0, 0,  160,  1,   64,    7 * TILE,  28,  2.2f,  40,    10 * TILE, 150, 100, 3,  0,   24,  T_COUNT,        T_FACTORY},
+    {"ROVER",            false, 13,  0, 0,  120,  1,   128,   0,         0,   0,     0,     9 * TILE,  100, 50,  2,  0,   18,  T_COUNT,        T_FACTORY},
+    // Howitzer: very long range, must stop to fire, can't hit anything within 4 tiles or in the air.
+    {"HOWITZER",         false, 14,  0, 0,  130,  1,   50,    13 * TILE, 45,  4.0f,  48,    9 * TILE,  200, 125, 3,  0,   32,  T_MACHINE_SHOP, T_FACTORY},
+    // Flak crawler: anti-air only, bursts hurt every airship nearby.
+    {"FLAK CRAWLER",     false, 13,  0, 0,  140,  1,   72,    7 * TILE,  14,  1.0f,  28,    10 * TILE, 125, 75,  2,  0,   22,  T_COUNT,        T_FACTORY},
+    {"REPAIR RIG",       false, 13,  0, 0,  150,  1,   80,    2 * TILE,  0,   0,     0,     8 * TILE,  100, 50,  2,  0,   20,  T_COUNT,        T_FACTORY},
+    {"MINE LAYER",       false, 13,  0, 0,  120,  1,   80,    0,         0,   0,     0,     8 * TILE,  125, 50,  2,  0,   22,  T_MACHINE_SHOP, T_FACTORY},
     // Airships fly over rock and buildings. The heavy gunship's bombs only hit the ground.
     // Fuel: grunts and the basic buildings are free of it, so the opening never waits on oil.
-    {"SKY SCOUT",        false, 10,  0, 0,  60,   0,   170,   0,         0,   0,     0,     12 * TILE, 50, 25,   1,  0,   12,  T_COUNT,    T_AIRFIELD},
-    {"LIGHT GUNSHIP",    false, 13,  0, 0,  140,  0,   130,   5 * TILE,  9,   0.8f,  0,     10 * TILE, 125, 100,  2,  0,   24,  T_COUNT,    T_AIRFIELD},
-    {"HEAVY GUNSHIP",    false, 18,  0, 0,  380,  2,   70,    6 * TILE,  40,  2.6f,  40,    9 * TILE,  250, 200, 4,  0,   40,  T_COUNT,    T_AIRFIELD},
-    {"AIR TRANSPORT",    false, 16,  0, 0,  220,  1,   110,   0,         0,   0,     0,     9 * TILE,  125, 100,  2,  0,   22,  T_COUNT,    T_AIRFIELD},
-    {"HQ",               true,  0,   4, 4,  1500, 1,   0,     0,         0,   0,     0,     11 * TILE, 400, 0,   0,  10,  60,  T_COUNT,    T_COUNT},
-    {"STORAGE FACILITY", true,  0,   2, 2,  400,  1,   0,     0,         0,   0,     0,     7 * TILE,  100, 0,   0,  8,   18,  T_COUNT,    T_COUNT},
-    {"BARRACKS",         true,  0,   3, 3,  1000, 1,   0,     0,         0,   0,     0,     8 * TILE,  150, 0,   0,  0,   35,  T_STORAGE,  T_COUNT},
-    {"FACTORY",          true,  0,   3, 3,  1250, 1,   0,     0,         0,   0,     0,     8 * TILE,  200, 50,   0,  0,   40,  T_BARRACKS, T_COUNT},
-    {"AIRFIELD",         true,  0,   3, 3,  1100, 1,   0,     0,         0,   0,     0,     8 * TILE,  175, 100,  0,  0,   45,  T_FACTORY,  T_COUNT},
+    {"SKY SCOUT",        false, 10,  0, 0,  60,   0,   170,   0,         0,   0,     0,     12 * TILE, 50,  25,  1,  0,   12,  T_COUNT,        T_AIRFIELD},
+    {"LIGHT GUNSHIP",    false, 13,  0, 0,  140,  0,   130,   5 * TILE,  9,   0.8f,  0,     10 * TILE, 125, 100, 2,  0,   24,  T_COUNT,        T_AIRFIELD},
+    {"HEAVY GUNSHIP",    false, 18,  0, 0,  380,  2,   70,    6 * TILE,  40,  2.6f,  40,    9 * TILE,  250, 200, 4,  0,   40,  T_COUNT,        T_AIRFIELD},
+    {"AIR TRANSPORT",    false, 16,  0, 0,  220,  1,   110,   0,         0,   0,     0,     9 * TILE,  125, 100, 2,  0,   22,  T_COUNT,        T_AIRFIELD},
+    // Interceptor: fast, fragile, hits airships only.
+    {"INTERCEPTOR",      false, 11,  0, 0,  110,  0,   190,   6 * TILE,  16,  0.7f,  0,     11 * TILE, 100, 75,  2,  0,   18,  T_COUNT,        T_AIRFIELD},
+    // Siege dirigible: huge and slow, bombards structures from long range.
+    {"SIEGE DIRIGIBLE",  false, 24,  0, 0,  900,  3,   40,    11 * TILE, 90,  5.0f,  56,    10 * TILE, 400, 300, 6,  0,   60,  T_SKY_DOCK,     T_AIRFIELD},
+    // Drone tender: launches and rebuilds up to four attack drones.
+    {"DRONE TENDER",     false, 18,  0, 0,  350,  1,   90,    0,         0,   0,     0,     10 * TILE, 225, 150, 4,  0,   40,  T_SKY_DOCK,     T_AIRFIELD},
+    // Medevac: carries soldiers and heals them on board and around it.
+    {"MEDEVAC",          false, 16,  0, 0,  260,  1,   115,   0,         0,   0,     0,     9 * TILE,  150, 100, 2,  0,   26,  T_COUNT,        T_AIRFIELD},
+    {"DRONE",            false, 6,   0, 0,  30,   0,   200,   3 * TILE,  4,   0.5f,  0,     6 * TILE,  0,   0,   0,  0,   0,   T_COUNT,        T_COUNT},
+    {"MINE",             false, 6,   0, 0,  20,   0,   0,     0,         0,   0,     0,     1 * TILE,  0,   0,   0,  0,   0,   T_COUNT,        T_COUNT},
+    {"HQ",               true,  0,   4, 4,  1500, 1,   0,     0,         0,   0,     0,     11 * TILE, 400, 0,   0,  10,  60,  T_COUNT,        T_COUNT},
+    {"STORAGE FACILITY", true,  0,   2, 2,  400,  1,   0,     0,         0,   0,     0,     7 * TILE,  100, 0,   0,  8,   18,  T_COUNT,        T_COUNT},
+    {"BARRACKS",         true,  0,   3, 3,  1000, 1,   0,     0,         0,   0,     0,     8 * TILE,  150, 0,   0,  0,   35,  T_STORAGE,      T_COUNT},
+    {"FACTORY",          true,  0,   3, 3,  1250, 1,   0,     0,         0,   0,     0,     8 * TILE,  200, 50,  0,  0,   40,  T_BARRACKS,     T_COUNT},
+    {"AIRFIELD",         true,  0,   3, 3,  1100, 1,   0,     0,         0,   0,     0,     8 * TILE,  175, 100, 0,  0,   45,  T_FACTORY,      T_COUNT},
     // Upgrade centers: research weapons and armor for one branch of the army.
-    {"ARMORY",           true,  0,   3, 2,  700,  1,   0,     0,         0,   0,     0,     6 * TILE,  150, 50,   0,  0,   40,  T_BARRACKS, T_COUNT},
-    {"MACHINE SHOP",     true,  0,   3, 2,  800,  1,   0,     0,         0,   0,     0,     6 * TILE,  150, 100,  0,  0,   40,  T_FACTORY,  T_COUNT},
-    {"SKY DOCK",         true,  0,   3, 2,  700,  1,   0,     0,         0,   0,     0,     6 * TILE,  150, 125,  0,  0,   40,  T_AIRFIELD, T_COUNT},
-    {"TURRET",           true,  0,   2, 2,  300,  1,   0,     7 * TILE,  12,  0.9f,  0,     10 * TILE, 100, 25,   0,  0,   22,  T_BARRACKS, T_COUNT},
+    {"ARMORY",           true,  0,   3, 2,  700,  1,   0,     0,         0,   0,     0,     6 * TILE,  150, 50,  0,  0,   40,  T_BARRACKS,     T_COUNT},
+    {"MACHINE SHOP",     true,  0,   3, 2,  800,  1,   0,     0,         0,   0,     0,     6 * TILE,  150, 100, 0,  0,   40,  T_FACTORY,      T_COUNT},
+    {"SKY DOCK",         true,  0,   3, 2,  700,  1,   0,     0,         0,   0,     0,     6 * TILE,  150, 125, 0,  0,   40,  T_AIRFIELD,     T_COUNT},
+    {"TURRET",           true,  0,   2, 2,  300,  1,   0,     7 * TILE,  12,  0.9f,  0,     10 * TILE, 100, 25,  0,  0,   22,  T_BARRACKS,     T_COUNT},
     // Bunker damage is per soldier inside: 4 soldiers = 4x damage per shot.
-    {"BUNKER",           true,  0,   2, 2,  400,  1,   0,     6 * TILE,  8,   0.8f,  0,     9 * TILE,  100, 0,   0,  0,   25,  T_BARRACKS, T_COUNT},
-    {"SMELTER",          true,  0,   2, 1,  300,  1,   0,     0,         0,   0,     0,     5 * TILE,  75,  0,   0,  0,   15,  T_COUNT,    T_COUNT},
-    {"OIL REFINERY",     true,  0,   2, 2,  500,  1,   0,     0,         0,   0,     0,     7 * TILE,  100, 0,   0,  0,   25,  T_COUNT,    T_COUNT},
-    {"ORE DEPOSIT",      true,  0,   2, 1,  1,    0,   0,     0,         0,   0,     0,     0,         0,   0,   0,  0,   0,   T_COUNT,    T_COUNT},
-    {"CRUDE OIL",        true,  0,   2, 2,  1,    0,   0,     0,         0,   0,     0,     0,         0,   0,   0,  0,   0,   T_COUNT,    T_COUNT},
+    {"BUNKER",           true,  0,   2, 2,  400,  1,   0,     6 * TILE,  8,   0.8f,  0,     9 * TILE,  100, 0,   0,  0,   25,  T_BARRACKS,     T_COUNT},
+    // Walls block everyone; gates let your own team through.
+    {"WALL",             true,  0,   1, 1,  500,  3,   0,     0,         0,   0,     0,     2 * TILE,  20,  0,   0,  0,   6,   T_COUNT,        T_COUNT},
+    {"GATE",             true,  0,   1, 1,  600,  3,   0,     0,         0,   0,     0,     2 * TILE,  40,  0,   0,  0,   8,   T_COUNT,        T_COUNT},
+    {"FLAK CANNON",      true,  0,   2, 2,  450,  2,   0,     9 * TILE,  18,  1.0f,  32,    11 * TILE, 125, 50,  0,  0,   25,  T_BARRACKS,     T_COUNT},
+    {"RADAR TOWER",      true,  0,   2, 2,  350,  1,   0,     0,         0,   0,     0,     16 * TILE, 125, 75,  0,  0,   30,  T_FACTORY,      T_COUNT},
+    {"FIELD HOSPITAL",   true,  0,   3, 2,  600,  1,   0,     0,         0,   0,     0,     7 * TILE,  150, 50,  0,  0,   30,  T_BARRACKS,     T_COUNT},
+    {"REPAIR BAY",       true,  0,   3, 2,  700,  1,   0,     0,         0,   0,     0,     7 * TILE,  175, 75,  0,  0,   32,  T_FACTORY,      T_COUNT},
+    {"SHIELD GENERATOR", true,  0,   2, 2,  500,  2,   0,     0,         0,   0,     0,     8 * TILE,  200, 150, 0,  0,   40,  T_MACHINE_SHOP, T_COUNT},
+    {"ORBITAL UPLINK",   true,  0,   3, 3,  1200, 2,   0,     0,         0,   0,     0,     8 * TILE,  500, 400, 0,  0,   90,  T_SKY_DOCK,     T_COUNT},
+    {"SMELTER",          true,  0,   2, 1,  300,  1,   0,     0,         0,   0,     0,     5 * TILE,  75,  0,   0,  0,   15,  T_COUNT,        T_COUNT},
+    {"OIL REFINERY",     true,  0,   2, 2,  500,  1,   0,     0,         0,   0,     0,     7 * TILE,  100, 0,   0,  0,   25,  T_COUNT,        T_COUNT},
+    {"ORE DEPOSIT",      true,  0,   2, 1,  1,    0,   0,     0,         0,   0,     0,     0,         0,   0,   0,  0,   0,   T_COUNT,        T_COUNT},
+    {"CRUDE OIL",        true,  0,   2, 2,  1,    0,   0,     0,         0,   0,     0,     0,         0,   0,   0,  0,   0,   T_COUNT,        T_COUNT},
 };
 // clang-format on
 
@@ -88,6 +121,7 @@ void Game::newGame(const MatchSetup &setup) {
     fx_.clear();
     shots_.clear();
     sel_.clear();
+    strikes_.clear();
     gameTime_ = simAccum_ = fogTimer_ = battleHeat_ = battleHold_ = anyAlertCd_ = 0;
     for (float &c: alertCd_) c = 0;
     selfDestructArm_ = -1;
@@ -175,6 +209,7 @@ void Game::generateMap(uint32_t seed, int mapType) {
     closedGen_.assign(N, 0);
     searchGen_ = 0;
     for (auto &v: teamVis_) v.assign(N, 0);
+    for (auto &v: teamDet_) v.assign(N, 0);
 
     const float W = (float) mapW_, Q = W * 0.5f;
     Rng r(seed);
@@ -547,7 +582,7 @@ void Game::kill(Entity &e) {
     }
     if (e.owner >= 0) lost_[e.owner]++;
     if (isDeposit(e.type)) return;
-    if (e.owner >= 0) (td.building ? stats_[e.owner].buildingsLost : stats_[e.owner].unitsLost)++;
+    if (e.owner >= 0 && e.type != T_MINE && e.type != T_DRONE) (td.building ? stats_[e.owner].buildingsLost : stats_[e.owner].unitsLost)++;
     if (td.building) sfxAt(SFX_EXPLODE_L, e.pos, 0.85f);
     else if (!inside(e)) sfxAt(SFX_EXPLODE_S, e.pos, isInfantry(e.type) || e.type == T_WORKER ? 0.3f : 0.7f);
     if (td.building) {
@@ -615,10 +650,12 @@ void Game::rebuildGrid() {
     gridHead_.assign(gridW_ * gridH_, -1);
     gridNext_.assign(ents_.size(), -1);
     officers_.clear();
+    shields_.clear();
     for (int id: live_) {
         const Entity &e = ents_[id];
         if (!e.alive || e.owner < 0) continue;
         if (e.type == T_OFFICER) officers_.push_back(id);
+        if (e.type == T_SHIELD_GEN && e.complete) shields_.push_back(id);
         int gx = clampf(e.pos.x / (TILE * kGridCell), 0.f, gridW_ - 1.f);
         int gy = clampf(e.pos.y / (TILE * kGridCell), 0.f, gridH_ - 1.f);
         int c = gy * gridW_ + gx;
@@ -670,6 +707,7 @@ void Game::step(float dt) {
     }
     }
     { PROF(1); updateShots(dt); }
+    updateStrikes(dt);
     rebuildLive();
     { PROF(2); resolveCollisions(); }
     updateSupply();
@@ -739,7 +777,7 @@ void Game::checkVictory() {
     int buildings[MAX_PLAYERS] = {};
     for (int id: live_) {
         const Entity &e = ents_[id];
-        if (e.alive && e.owner >= 0 && isBuilding(e)) buildings[e.owner]++;
+        if (e.alive && e.owner >= 0 && isBuilding(e) && e.type != T_WALL && e.type != T_GATE) buildings[e.owner]++;
     }
     for (int i = 0; i < MAX_PLAYERS; ++i) {
         if (active(i) && pl_[i].alive && buildings[i] == 0) eliminate(i);
@@ -803,6 +841,22 @@ void Game::updateFog() {
     for (int t = 0; t < MAX_PLAYERS; ++t) {
         if (!teamUsed[t]) continue;
         for (auto &v: teamVis_[t]) v = v != 0;   // in sight (2) -> explored (1); unexplored stays 0
+        std::fill(teamDet_[t].begin(), teamDet_[t].end(), 0);
+    }
+    // Detectors (radar towers, sky scouts, command centers) reveal hidden units around them.
+    for (int id: live_) {
+        const Entity &e = ents_[id];
+        float r = detectRadius(e.type) / TILE;
+        int team = teamOf(e.owner);
+        if (!e.alive || r <= 0 || team < 0 || (isBuilding(e) && !e.complete)) continue;
+        int R = (int) std::ceil(r), cx = (int) (e.pos.x / TILE), cy = (int) (e.pos.y / TILE);
+        for (int dy = -R; dy <= R; ++dy) {
+            int y = cy + dy;
+            if (y < 0 || y >= mapH_) continue;
+            int half = (int) std::sqrt(std::max(0.f, r * r - (float) (dy * dy)));
+            int xa = std::max(0, cx - half), xb = std::min(mapW_ - 1, cx + half);
+            if (xa <= xb) std::fill(teamDet_[team].begin() + idx(xa, y), teamDet_[team].begin() + idx(xb, y) + 1, (uint8_t) 1);
+        }
     }
     // Every unit and building lights up its whole team's map.
     for (int id: live_) {
@@ -853,7 +907,8 @@ bool Game::visibleTo(int team, const Entity &e) const {
         return false;
     }
     int x = (int) (e.pos.x / TILE), y = (int) (e.pos.y / TILE);
-    return inMap(x, y) && grid[idx(x, y)] == 2;
+    if (!inMap(x, y) || grid[idx(x, y)] != 2) return false;
+    return !cloaked(e) || teamDet_[team][idx(x, y)] != 0;   // hidden units need a detector
 }
 
 void Game::addFx(FxKind k, Vec2 a, Vec2 b, float dur, float size, Color c) {
@@ -863,7 +918,7 @@ void Game::addFx(FxKind k, Vec2 a, Vec2 b, float dur, float size, Color c) {
 
 // Battlefield sounds play only for what your team can see, louder near the middle of the view
 // and panned to where it happened. Each sound plays at most a few times a frame.
-void Game::sfxAt(Sfx s, Vec2 p, float vol) {
+void Game::sfxAt(Sfx s, Vec2 p, float vol, float pitchIn) {
     if (screen_ != SCR_PLAY || screenW_ <= 0 || sfxThisFrame_[s] >= 3) return;
     int tx = (int) (p.x / TILE), ty = (int) (p.y / TILE);
     if (!inMap(tx, ty) || vis_.empty() || vis_[idx(tx, ty)] != 2) return;
@@ -879,6 +934,7 @@ void Game::sfxAt(Sfx s, Vec2 p, float vol) {
     bool gun = s == SFX_RIFLE || s == SFX_SNIPER || s == SFX_TURRET;
     static Rng sfxRng(77);   // not the match RNG: sounds must never change the simulation
     float pitch = gun ? 0.88f + 0.26f * sfxRng.f() : 1.f;
+    if (pitchIn > 0) pitch = pitchIn * (gun ? 0.92f + 0.16f * sfxRng.f() : 1.f);
     audio::play(s, vol * fall * fall * (0.55f + 0.45f * zoom), ((p.x - x0) / (x1 - x0) * 2 - 1) * 0.75f, pitch);
 }
 
@@ -957,7 +1013,9 @@ void Game::updateUnit(Entity &e, float dt) {
     bool workerJob = e.type == T_WORKER &&
                      (e.order == O_GATHER || e.order == O_RETURN || e.order == O_BUILD ||
                       e.order == O_CONSTRUCT || e.order == O_REPAIR);
-    if (workerJob) {
+    if (updateSpecialUnit(e, dt)) {
+        // medics, rigs, mines, drones, infiltrator charges: handled
+    } else if (workerJob) {
         updateWorker(e, dt);
     } else {
         switch (e.order) {
@@ -1086,6 +1144,9 @@ void Game::updateUnit(Entity &e, float dt) {
         e.stuckCount = 0;
         e.stuckRef = e.pos;
     }
+    // Infiltrators fade from view after holding still; howitzers dig in before firing.
+    if (e.type == T_INFILTRATOR) e.stealthT = e.moving || e.firing ? 0.f : e.stealthT + dt;
+    if (e.type == T_HOWITZER) e.deployT = e.moving ? 0.f : e.deployT + dt;
 }
 
 void Game::updatePassenger(Entity &e, float dt) {
@@ -1402,11 +1463,29 @@ void Game::updateWorker(Entity &e, float dt) {
                 b->progress = 1.f;
                 b->complete = true;
                 stats_[b->owner].buildingsBuilt++;
-                if (b->owner == PLAYER) {
+                if (b->owner == PLAYER && b->type != T_WALL && b->type != T_GATE) {
                     message(std::string(bt.name) + " COMPLETE");
                     sfxUi(SFX_BUILT, 0.7f);
                 }
-                orderGather(e, isOilSite(*b, e.owner) ? b->id : -1);   // the builder starts drawing fuel
+                // Walls and gates: carry on to the next unbuilt foundation nearby.
+                int next = -1;
+                if (b->type == T_WALL || b->type == T_GATE) {
+                    float bestD = (10 * TILE) * (10 * TILE);
+                    for (int id: live_) {
+                        const Entity &f = ents_[id];
+                        if (!f.alive || f.owner != e.owner || f.complete || f.builder >= 0 ||
+                            (f.type != T_WALL && f.type != T_GATE)) {
+                            continue;
+                        }
+                        float d = distSq(f.pos, e.pos);
+                        if (d < bestD) {
+                            bestD = d;
+                            next = id;
+                        }
+                    }
+                }
+                if (next >= 0) orderConstruct(e, next);
+                else orderGather(e, isOilSite(*b, e.owner) ? b->id : -1);   // the builder starts drawing fuel
             }
             break;
         }
@@ -1506,7 +1585,7 @@ void Game::resolveCollisions() {
     units.reserve(live_.size());
     for (int id: live_) {
         const Entity &e = ents_[id];
-        if (!e.alive || isBuilding(e) || inside(e)) continue;
+        if (!e.alive || isBuilding(e) || inside(e) || e.type == T_MINE) continue;
         if (isAir(e.type)) {
             air.push_back(id);
         } else {
@@ -1572,7 +1651,10 @@ void Game::resolveCollisions() {
         }
         }
     }
-    for (int id: units) pushOutOfTerrain(ents_[id]);
+    for (int id: units) {
+        pushOutOfTerrain(ents_[id]);
+        pushOffGates(ents_[id]);
+    }
 }
 
 void Game::pushOutOfTerrain(Entity &e) {
@@ -1603,6 +1685,32 @@ void Game::pushOutOfTerrain(Entity &e) {
     }
 }
 
+// Gates open for their own team; everyone else is pushed back as if they were walls.
+void Game::pushOffGates(Entity &e) {
+    float r = unitRadius(e);
+    int x0 = (int) std::floor((e.pos.x - r) / TILE), x1 = (int) std::floor((e.pos.x + r) / TILE);
+    int y0 = (int) std::floor((e.pos.y - r) / TILE), y1 = (int) std::floor((e.pos.y + r) / TILE);
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            if (!inMap(x, y)) continue;
+            int o = occ_[idx(x, y)];
+            if (o < 0 || ents_[o].type != T_GATE || allied(ents_[o].owner, e.owner)) continue;
+            Vec2 q{clampf(e.pos.x, x * TILE, (x + 1) * TILE), clampf(e.pos.y, y * TILE, (y + 1) * TILE)};
+            Vec2 d = e.pos - q;
+            float l2 = lengthSq(d);
+            if (l2 < 1e-4f) {
+                // Standing inside the gate: step out the nearest side.
+                Vec2 c = tileCenter(x, y), off = e.pos - c;
+                if (std::fabs(off.x) > std::fabs(off.y)) e.pos.x = off.x > 0 ? (x + 1) * TILE + r : x * TILE - r;
+                else e.pos.y = off.y > 0 ? (y + 1) * TILE + r : y * TILE - r;
+            } else if (l2 < r * r) {
+                float l = std::sqrt(l2);
+                e.pos += d * ((r - l) / l);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Combat
 // ---------------------------------------------------------------------------------------------
@@ -1621,12 +1729,15 @@ float Game::gap(const Entity &a, const Entity &b) const {
 }
 
 bool Game::inRange(const Entity &e, const Entity &t) const {
-    return gap(e, t) <= kTypes[e.type].range;
+    float g = gap(e, t);
+    return g <= kTypes[e.type].range && g >= minRange(e.type);
 }
 
 bool Game::canTarget(const Entity &e, const Entity &t) const {
     if (!t.alive || !hostile(e.owner, t.owner) || inside(t)) return false;
     if (isAir(t.type) && !hitsAir(e.type)) return false;   // most things can't aim up
+    if (!isAir(t.type) && !hitsGround(e.type)) return false;   // anti-air only
+    if (buildingsOnly(e.type) && !isBuilding(t)) return false;
     return visibleTo(teamOf(e.owner), t);   // nobody shoots into the fog
 }
 
@@ -1645,8 +1756,10 @@ int Game::acquire(const Entity &e, float range) const {
         const Entity &t = ents_[id];
         if (!t.alive || !hostile(e.owner, t.owner) || inside(t)) continue;
         if (isAir(t.type) && !hitsAir(e.type)) continue;
+        if (!isAir(t.type) && !hitsGround(e.type)) continue;
+        if (buildingsOnly(e.type) && (!isBuilding(t) || isDeposit(t.type))) continue;
         float g = gap(e, t);
-        if (g > range) continue;
+        if (g > range || g < minRange(e.type)) continue;
         if (!visibleTo(team, t)) continue;
         // Prefer things that shoot back, then workers, then structures.
         float score = g;
@@ -1675,12 +1788,18 @@ bool Game::buffed(const Entity &e) const {
 }
 
 void Game::fight(Entity &e, Entity &t, float dt, bool canMove) {
+    if (minRange(e.type) > 0 && gap(e, t) < minRange(e.type)) {
+        // Too close for the howitzer: back off.
+        if (canMove) moveDirect(e, e.pos + normalize(e.pos - t.pos) * (2 * TILE), dt);
+        return;
+    }
     if (inRange(e, t)) {
         e.path.clear();
         e.pathIdx = 0;
         Vec2 d = t.pos - e.pos;
         e.facing = std::atan2(d.y, d.x);
         e.firing = true;
+        if (e.type == T_HOWITZER && e.deployT < kDeployTime) return;   // still digging in
         if (e.cd <= 0) {
             fire(e, t);
             e.cd = kTypes[e.type].cooldown * (buffed(e) ? kAuraCooldown : 1.f);
@@ -1700,6 +1819,13 @@ void Game::fire(Entity &e, Entity &t) {
     float dmg = td.damage * (buffed(e) ? kAuraDamage : 1.f) * weaponMult(e);
     if (e.type == T_BUNKER) dmg = td.damage * (float) e.passengers.size() * weaponMult(e);
     switch (e.type) {
+        case T_ROCKET: sfxAt(SFX_ROCKET, e.pos, 0.7f); break;
+        case T_FLAMER: sfxAt(SFX_FLAME, e.pos, 0.6f); break;
+        case T_HOWITZER: sfxAt(SFX_CANNON, e.pos, 1.f, 0.7f); break;
+        case T_FLAK:
+        case T_FLAK_CANNON: sfxAt(SFX_FLAK, e.pos, 0.75f); break;
+        case T_INTERCEPTOR: sfxAt(SFX_RIFLE, e.pos, 0.6f, 1.3f); break;
+        case T_DRONE: sfxAt(SFX_RIFLE, e.pos, 0.3f, 1.7f); break;
         case T_GRUNT:
         case T_OFFICER:
         case T_AIR_LIGHT: sfxAt(SFX_RIFLE, e.pos, 0.55f); break;
@@ -1743,6 +1869,46 @@ void Game::fire(Entity &e, Entity &t) {
             // A bomb dropped from the belly: falls straight onto the target point.
             shots_.push_back({e.pos, aim, 0, 0.45f, -1, e.owner, e.id, dmg, td.splash});
             break;
+        case T_DIRIGIBLE:
+            // A heavy bomb lobbed from far off.
+            shots_.push_back({e.pos, aim, 0, std::max(0.7f, d / 300.f), -1, e.owner, e.id, dmg, td.splash});
+            break;
+        case T_ROCKET:
+            shots_.push_back({muzzle, aim, 0, std::max(0.15f, d / 480.f), t.id, e.owner, e.id, dmg, 0});
+            addFx(FX_FLASH, muzzle, muzzle, 0.08f, 7, rgba(1, .7f, .3f));
+            break;
+        case T_FLAMER: {
+            for (int k = 0; k < 4; ++k) {
+                Vec2 j{rng_.range(-8, 8), rng_.range(-8, 8)};
+                addFx(FX_TRACER, muzzle, aim + j, 0.18f, 5.f, rgba(1, .45f + .1f * k, .1f));
+            }
+            addFx(FX_FLASH, aim, aim, 0.2f, td.splash * 0.7f, rgba(1, .5f, .15f));
+            splashDamage(aim, td.splash, dmg, e.owner, e.id);
+            break;
+        }
+        case T_HOWITZER:
+            shots_.push_back({muzzle, aim, 0, std::max(0.6f, d / 330.f), -1, e.owner, e.id, dmg, td.splash});
+            addFx(FX_FLASH, muzzle, muzzle, 0.14f, 13, rgba(1, .8f, .4f));
+            break;
+        case T_FLAK:
+        case T_FLAK_CANNON: {
+            Shot s{muzzle, aim, 0, std::max(0.1f, d / 700.f), -1, e.owner, e.id, dmg, td.splash};
+            s.air = true;
+            shots_.push_back(s);
+            addFx(FX_FLASH, muzzle, muzzle, 0.07f, 7, rgba(1, .9f, .6f));
+            break;
+        }
+        case T_INTERCEPTOR:
+            for (int k = -1; k <= 1; k += 2) {
+                Vec2 m = muzzle + Vec2(-dir.y, dir.x) * (3.f * k);
+                addFx(FX_TRACER, m, aim, 0.06f, 1.6f, rgba(.6f, 1, .9f));
+            }
+            damage(t, dmg, e.id);
+            break;
+        case T_DRONE:
+            addFx(FX_TRACER, muzzle, aim, 0.05f, 1.2f, rgba(1, .9f, .6f));
+            damage(t, dmg, e.id);
+            break;
         case T_TANK:
             shots_.push_back({muzzle, aim, 0, std::max(0.12f, d / 650.f), -1, e.owner, e.id,
                               dmg, td.splash});
@@ -1780,7 +1946,16 @@ void Game::updateShots(float dt) {
         shots_[i] = shots_.back();
         shots_.pop_back();
         Entity *tgt = ent(hit.target);
-        if (hit.splash > 0) {
+        if (hit.bomb) {
+            if (tgt) {
+                addFx(FX_EXPLODE, hit.to, hit.to, 0.7f, 30, rgba(1, .6f, .2f));
+                sfxAt(SFX_EXPLODE_L, hit.to, 0.8f);
+                damage(*tgt, hit.damage, hit.attacker);
+            }
+        } else if (hit.air) {
+            addFx(FX_EXPLODE, hit.to, hit.to, 0.3f, hit.splash * 0.8f, rgba(.9f, .85f, .7f));
+            splashAir(hit.to, hit.splash, hit.damage, hit.owner, hit.attacker);
+        } else if (hit.splash > 0) {
             addFx(FX_EXPLODE, hit.to, hit.to, 0.4f, hit.splash, rgba(1, .7f, .25f));
             sfxAt(SFX_EXPLODE_S, hit.to, 0.45f);
             splashDamage(hit.to, hit.splash, hit.damage, hit.owner, hit.attacker);
@@ -1810,6 +1985,8 @@ void Game::splashDamage(Vec2 p, float radius, float amount, int owner, int attac
 
 void Game::damage(Entity &t, float amount, int attacker) {
     if (!t.alive) return;
+    if (attacker >= 0 && attacker < (int) ents_.size()) amount *= damageBonus(ents_[attacker].type, t.type);
+    amount *= shieldFactor(t);
     float armor = armorOf(t) + upgradeArmor(t) + (buffed(t) ? kAuraArmor : 0.f);
     t.hp -= std::max(0.5f, amount - armor);
     t.flash = 0.12f;
@@ -1852,6 +2029,7 @@ void Game::updateBuilding(Entity &e, float dt) {
     e.flash = std::max(0.f, e.flash - dt);
     e.underAttack -= dt;
     if (!e.complete) return;
+    updateSpecialBuilding(e, dt);
 
 
     if (e.upgrading) {
@@ -2245,7 +2423,7 @@ bool Game::canPlace(EType t, int tx, int ty, int owner) const {
     }
     for (int y = ty; y < ty + td.tilesH; ++y) {
         for (int x = tx; x < tx + td.tilesW; ++x) {
-            if (blocked(x, y)) return false;
+            if (solid(x, y)) return false;
             if (!explored(teamOf(owner), x, y)) return false;
         }
     }

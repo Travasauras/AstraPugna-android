@@ -14,10 +14,18 @@
 // ---------------------------------------------------------------------------------------------
 
 enum EType : uint8_t {
-    T_WORKER, T_GRUNT, T_SNIPER, T_OFFICER, T_TANK, T_ROVER,
-    T_AIR_SCOUT, T_AIR_LIGHT, T_AIR_HEAVY, T_AIR_TRANSPORT,   // airships, built at the airfield
+    // Infantry (barracks)
+    T_WORKER, T_GRUNT, T_SNIPER, T_OFFICER, T_ROCKET, T_MEDIC, T_FLAMER, T_INFILTRATOR,
+    // Ground vehicles (factory)
+    T_TANK, T_ROVER, T_HOWITZER, T_FLAK, T_REPAIR_RIG, T_MINELAYER,
+    // Airships (airfield); drones are launched by drone tenders
+    T_AIR_SCOUT, T_AIR_LIGHT, T_AIR_HEAVY, T_AIR_TRANSPORT, T_INTERCEPTOR, T_DIRIGIBLE, T_TENDER, T_MEDEVAC,
+    T_DRONE,
+    T_MINE,   // laid by mine layers: hidden, explodes under enemy ground units
+    // Buildings
     T_HQ, T_STORAGE, T_BARRACKS, T_FACTORY, T_AIRFIELD, T_ARMORY, T_MACHINE_SHOP, T_SKY_DOCK,
-    T_TURRET, T_BUNKER, T_SMELTER, T_REFINERY,
+    T_TURRET, T_BUNKER, T_WALL, T_GATE, T_FLAK_CANNON, T_RADAR, T_HOSPITAL, T_REPAIR_BAY, T_SHIELD_GEN, T_UPLINK,
+    T_SMELTER, T_REFINERY,
     T_ORE, T_OIL,   // neutral resource deposits
     T_COUNT
 };
@@ -102,20 +110,63 @@ constexpr float kSelfDestructRadius = 14 * TILE;
 constexpr float kAuraRadius = 5 * TILE;
 constexpr float kAuraDamage = 1.25f, kAuraCooldown = 0.75f, kAuraArmor = 1.f;
 
-inline bool isInfantry(EType t) { return t == T_GRUNT || t == T_SNIPER || t == T_OFFICER; }
-inline bool isTransport(EType t) { return t == T_TANK || t == T_ROVER || t == T_BUNKER || t == T_AIR_TRANSPORT; }
-inline bool isAir(EType t) { return t >= T_AIR_SCOUT && t <= T_AIR_TRANSPORT; }
+inline bool isInfantry(EType t) { return t >= T_GRUNT && t <= T_INFILTRATOR; }
+inline bool isVehicle(EType t) { return t >= T_TANK && t <= T_MINELAYER; }
+inline bool isTransport(EType t) {
+    return t == T_TANK || t == T_ROVER || t == T_BUNKER || t == T_AIR_TRANSPORT || t == T_MEDEVAC;
+}
+inline bool isAir(EType t) { return t >= T_AIR_SCOUT && t <= T_DRONE; }
 inline bool canBoard(EType rider, EType vehicle) {
     return isTransport(vehicle) && (isInfantry(rider) || (rider == T_WORKER && vehicle == T_AIR_TRANSPORT));
 }
-// Who can shoot at airships: soldiers, turrets and light gunships. Tanks, bunkers, workers and
-// heavy gunships only hit the ground.
-inline bool hitsAir(EType t) { return isInfantry(t) || t == T_TURRET || t == T_AIR_LIGHT; }
+// Who can shoot at airships: soldiers (not flamers), rocket troopers, turrets, light gunships,
+// drones, and the anti-air specialists. Tanks, bunkers, workers and bombers only hit the ground.
+inline bool hitsAir(EType t) {
+    return (isInfantry(t) && t != T_FLAMER) || t == T_TURRET || t == T_AIR_LIGHT || t == T_DRONE ||
+           t == T_INTERCEPTOR || t == T_FLAK || t == T_FLAK_CANNON;
+}
+// Anti-air specialists can't hit the ground at all.
+inline bool hitsGround(EType t) { return t != T_INTERCEPTOR && t != T_FLAK && t != T_FLAK_CANNON; }
+// Siege dirigibles bomb structures and infiltrators sabotage them; neither attacks units.
+inline bool buildingsOnly(EType t) { return t == T_DIRIGIBLE || t == T_INFILTRATOR; }
+// Bonus damage: rockets vs vehicles and airships, flames vs soldiers and bunkers.
+inline float damageBonus(EType attacker, EType target) {
+    if (attacker == T_ROCKET && (isVehicle(target) || isAir(target))) return 3.f;
+    if (attacker == T_FLAMER) return target == T_BUNKER ? 2.5f : (isInfantry(target) || target == T_WORKER ? 1.5f : 1.f);
+    return 1.f;
+}
+// Howitzers can't hit anything this close, and must stand still (deployed) before firing.
+inline float minRange(EType t) { return t == T_HOWITZER ? 4 * TILE : 0.f; }
+constexpr float kDeployTime = 1.5f;
+// Healing and repair, in hit points per second.
+constexpr float kMedicHeal = 6, kRigRepair = 10, kHospitalHeal = 5, kBayRepair = 10, kMedevacHeal = 8;
+constexpr float kRigOrePerHp = 0.1f;     // the repair rig spends ore as it works
+constexpr float kHospitalRadius = 6 * TILE, kBayRadius = 4 * TILE;
+// Shield generators: structures within range take 40% less damage.
+constexpr float kShieldRadius = 8 * TILE, kShieldFactor = 0.6f;
+// Stealth: infiltrators vanish after standing still a moment; mines are always hidden. Radar
+// towers, sky scouts and command centers detect them nearby.
+constexpr float kStealthDelay = 1.5f;
+inline float detectRadius(EType t) {
+    return t == T_RADAR ? 14 * TILE : t == T_AIR_SCOUT ? 5 * TILE : t == T_HQ ? 7 * TILE : 0.f;
+}
+// Infiltrator charges and mines.
+constexpr float kChargeDamage = 300, kChargeFuse = 4, kChargeCooldown = 10;
+constexpr int kMineCost = 20;
+constexpr float kMineTrigger = TILE, kMineDamage = 90, kMineSplash = 40, kMineLayCooldown = 2;
+// Drone tenders keep up to four drones flying, rebuilding one every few seconds.
+constexpr int kMaxDrones = 4;
+constexpr float kDroneBuild = 6, kDroneLeash = 7 * TILE;
+// Orbital uplink: charges for three minutes, then calls a strike anywhere after a warning
+// everyone can see.
+constexpr float kUplinkCharge = 180, kStrikeDelay = 5, kStrikeRadius = 5 * TILE, kStrikeDamage = 450;
 inline bool isDeposit(EType t) { return t == T_ORE || t == T_OIL; }
+// Mines and drones act on their own: they can't be selected or given orders.
+inline bool commandable(EType t) { return t != T_MINE && t != T_DRONE; }
 inline int upgradeLineOf(EType t) {
-    if (t == T_GRUNT || t == T_SNIPER || t == T_OFFICER || t == T_BUNKER) return U_TROOPS;   // bunkers fire soldiers' guns
-    if (t == T_TANK || t == T_ROVER) return U_VEHICLES;
-    if (t >= T_AIR_SCOUT && t <= T_AIR_TRANSPORT) return U_AIR;
+    if (isInfantry(t) || t == T_BUNKER) return U_TROOPS;   // bunkers fire soldiers' guns
+    if (isVehicle(t)) return U_VEHICLES;
+    if (isAir(t)) return U_AIR;
     return -1;
 }
 // Buildings that must be placed on top of a deposit, and the deposit they go on.
@@ -187,6 +238,13 @@ struct Entity {
     int deposit = -1;        // smelter / refinery: deposit underneath
 
     int kills = 0;           // enemy units and structures this one has destroyed
+
+    // New-unit state
+    float stealthT = 0;      // infiltrator: how long it has stood still (hidden once long enough)
+    float deployT = 0;       // howitzer: how long it has been stationary (fires once deployed)
+    float healT = 0;         // medics, rigs, hospitals, repair bays, medevacs: heal tick timer
+    float charge = 0;        // orbital uplink charge, drone tender build timer
+    int parent = -1;         // drone: the tender that launched it
 };
 
 // What each player did over a match, for the stats screen.
@@ -244,6 +302,15 @@ struct Shot {
     float t, dur;
     int target, owner, attacker;
     float damage, splash;
+    bool air = false;      // flak: the burst only hurts airships
+    bool bomb = false;     // an infiltrator's demolition charge, ticking on a building
+};
+
+// An orbital strike on its way down.
+struct Strike {
+    Vec2 p;
+    float t;
+    int owner, source;
 };
 
 // A start or expansion site. `hand` is -1 for mirror-image copies, so things laid out to one
@@ -338,6 +405,7 @@ private:
     void setPath(Entity &e, Vec2 goal);
     void resolveCollisions();
     void pushOutOfTerrain(Entity &e);
+    void pushOffGates(Entity &e);
     void updateFog();
     void updateSupply();
     void checkVictory();
@@ -347,6 +415,18 @@ private:
     bool tryResearch(Entity &b, int kind);
     const char *researchBlocked(const Entity &b, int kind) const;   // why not, or null
     void selfDestruct(Entity &hq);
+    // New units and buildings (GameUnits.cpp)
+    bool cloaked(const Entity &e) const;
+    bool updateSpecialUnit(Entity &e, float dt);   // true = fully handled this step
+    void updateSpecialBuilding(Entity &e, float dt);
+    void updateDrone(Entity &e, float dt);
+    void updateStrikes(float dt);
+    void layMine(Entity &layer);
+    void callStrike(Entity &uplink, Vec2 p);
+    void heal(Entity &t, float hp);
+    float shieldFactor(const Entity &t) const;
+    void splashAir(Vec2 p, float radius, float amount, int owner, int attacker);
+    void placeFoundation(EType t, int tx, int ty);
     float weaponMult(const Entity &e) const;
     int upgradeArmor(const Entity &e) const;
     bool mineralBusy(const Entity &m, int except) const;
@@ -355,7 +435,7 @@ private:
     bool isOilSite(const Entity &m, int owner) const;
     bool isGatherSite(const Entity &m, int owner) const { return isOreSite(m, owner) || isOilSite(m, owner); }
     int seatsOf(const Entity &v) const {   // how many passengers this transport holds
-        if (v.type != T_AIR_TRANSPORT || v.owner < 0) return kTransportSlots;
+        if ((v.type != T_AIR_TRANSPORT && v.type != T_MEDEVAC) || v.owner < 0) return kTransportSlots;
         return kAirSeats + kAirSeatsPerLevel * upg_[v.owner][U_AIR][UK_CARGO - 1];
     }
     const char *lacking(int owner, EType t) const;   // "NOT ENOUGH ORE/FUEL", or null
@@ -374,7 +454,14 @@ private:
     // Map / queries
     bool inMap(int x, int y) const { return x >= 0 && y >= 0 && x < mapW_ && y < mapH_; }
     int idx(int x, int y) const { return y * mapW_ + x; }
+    // Movement: rock and buildings block, except gates (hostile units are pushed back off them).
     bool blocked(int x, int y) const {
+        if (!inMap(x, y) || terrain_[idx(x, y)] != 0) return true;
+        int o = occ_[idx(x, y)];
+        return o >= 0 && ents_[o].type != T_GATE;
+    }
+    // Placement: anything at all on the tile.
+    bool solid(int x, int y) const {
         return !inMap(x, y) || terrain_[idx(x, y)] != 0 || occ_[idx(x, y)] >= 0;
     }
     bool blockedAt(Vec2 p) const {
@@ -441,14 +528,15 @@ private:
     std::string savePath() const { return dataPath_ + "/match.sav"; }
 
     // ----- Sound
-    void sfxAt(Sfx s, Vec2 p, float vol = 1.f);   // a sound from the battlefield, if you can see it
+    void sfxAt(Sfx s, Vec2 p, float vol = 1.f, float pitch = 0.f);   // a battlefield sound, if you can see it (pitch 0 = auto)
     void sfxUi(Sfx s, float vol = 1.f);
     void updateMusic(float dt);
 
     // ----- Input & commands (GameInput.cpp)
     enum Action {
         A_TRAIN, A_BUILD, A_STOP, A_HOLD, A_ATTACK, A_CANCEL, A_DEQUEUE, A_IDLE, A_ARMY, A_BOARD, A_UNLOAD,
-        A_CATEGORY, A_BACK, A_FORTIFY, A_RESEARCH, A_SELF_DESTRUCT, A_SQUAD, A_SPEED, A_PAUSE
+        A_CATEGORY, A_BACK, A_FORTIFY, A_RESEARCH, A_SELF_DESTRUCT, A_SQUAD, A_SPEED, A_PAUSE,
+        A_LAY_MINE, A_ORBITAL
     };
     // Worker build menu groups.
     enum BuildCat { CAT_FIGHTERS, CAT_SUPPLIES, CAT_UPGRADES, CAT_DEFENSE, CAT_COUNT };
@@ -523,6 +611,8 @@ private:
     std::vector<int> live_;
     std::vector<uint8_t> terrain_, vis_, shade_;   // vis_: the local player's team's fog (0/1/2)
     std::vector<uint8_t> teamVis_[MAX_PLAYERS];     // fog per team: 0 unexplored, 1 explored, 2 in sight
+    std::vector<uint8_t> teamDet_[MAX_PLAYERS];     // per team: tiles where hidden units are detected
+    std::vector<Strike> strikes_;                   // orbital strikes counting down
     std::vector<int> occ_;
     int mapW_ = 160, mapH_ = 160;
     std::vector<MapSite> starts_, expansions_;   // every start and expansion site, in tiles
@@ -580,6 +670,7 @@ private:
     int gridW_ = 0, gridH_ = 0;
     std::vector<int> gridHead_, gridNext_;   // entities by cell (gridNext_ is indexed by entity id)
     std::vector<int> officers_;
+    std::vector<int> shields_;   // complete shield generators, refreshed with the grid
 
     // Alerts / messages
     float alertCooldown_ = 0, pingT_ = 0, msgT_ = 0;
@@ -594,7 +685,7 @@ private:
     Vec2 cam_;
     float scale_ = 1.3f;
     std::vector<int> sel_;
-    enum Mode { MODE_NORMAL, MODE_PLACE, MODE_ATTACK, MODE_BOARD } mode_ = MODE_NORMAL;
+    enum Mode { MODE_NORMAL, MODE_PLACE, MODE_ATTACK, MODE_BOARD, MODE_STRIKE } mode_ = MODE_NORMAL;
     EType placeType_ = T_COUNT;
     Vec2 placePos_;
     bool placeVisible_ = false;

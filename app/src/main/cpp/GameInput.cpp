@@ -75,7 +75,7 @@ void Game::buildButtons() {
     int idle = 0, armyCount = 0;
     for (int id: live_) {
         const Entity &e = ents_[id];
-        if (!e.alive || e.owner != PLAYER || isBuilding(e)) continue;
+        if (!e.alive || e.owner != PLAYER || isBuilding(e) || !commandable(e.type)) continue;
         if (e.type == T_WORKER) idle += e.order == O_IDLE;
         else armyCount++;
     }
@@ -175,19 +175,22 @@ void Game::buildButtons() {
             }
         }
         if (f.type == T_BARRACKS) {
-            costButton(0, A_TRAIN, T_GRUNT);
-            costButton(1, A_TRAIN, T_SNIPER);
-            costButton(2, A_TRAIN, T_OFFICER);
+            const EType kInf[] = {T_GRUNT, T_SNIPER, T_OFFICER, T_ROCKET, T_MEDIC, T_FLAMER, T_INFILTRATOR};
+            for (int k = 0; k < 7; ++k) costButton(k, A_TRAIN, kInf[k]);
         }
         if (f.type == T_FACTORY) {
-            costButton(0, A_TRAIN, T_TANK);
-            costButton(1, A_TRAIN, T_ROVER);
+            const EType kVeh[] = {T_TANK, T_ROVER, T_HOWITZER, T_FLAK, T_REPAIR_RIG, T_MINELAYER};
+            for (int k = 0; k < 6; ++k) costButton(k, A_TRAIN, kVeh[k]);
         }
         if (f.type == T_AIRFIELD) {
-            costButton(0, A_TRAIN, T_AIR_SCOUT);
-            costButton(1, A_TRAIN, T_AIR_LIGHT);
-            costButton(2, A_TRAIN, T_AIR_HEAVY);
-            costButton(3, A_TRAIN, T_AIR_TRANSPORT);
+            const EType kAir[] = {T_AIR_SCOUT, T_AIR_LIGHT, T_AIR_HEAVY, T_AIR_TRANSPORT,
+                                  T_INTERCEPTOR, T_DIRIGIBLE, T_TENDER, T_MEDEVAC};
+            for (int k = 0; k < 8; ++k) costButton(k, A_TRAIN, kAir[k]);
+        }
+        if (f.type == T_UPLINK) {
+            bool ready = f.charge >= kUplinkCharge;
+            std::string sub = ready ? "TAP A TARGET" : "CHARGING " + std::to_string((int) (100 * f.charge / kUplinkCharge)) + "%";
+            buttons_.push_back({slot(0), A_ORBITAL, T_UPLINK, "ORBITAL STRIKE", sub, ready, false});
         }
         if (f.type == T_BUNKER) {
             fortifyButton(0, "FORTIFY");
@@ -205,12 +208,12 @@ void Game::buildButtons() {
     if (!anyArmy) {
         // Workers: pick a build group first, then a building from it.
         static const std::vector<EType> kGroups[CAT_COUNT] = {
-            {T_BARRACKS, T_FACTORY, T_AIRFIELD},           // fighters
-            {T_HQ, T_STORAGE, T_SMELTER, T_REFINERY},      // supplies & mining
-            {T_ARMORY, T_MACHINE_SHOP, T_SKY_DOCK},        // upgrades
-            {T_TURRET, T_BUNKER},                          // defense
+            {T_BARRACKS, T_FACTORY, T_AIRFIELD},                                          // fighters
+            {T_HQ, T_STORAGE, T_SMELTER, T_REFINERY},                                     // supplies & mining
+            {T_ARMORY, T_MACHINE_SHOP, T_SKY_DOCK, T_HOSPITAL, T_REPAIR_BAY, T_UPLINK},   // upgrades & support
+            {T_TURRET, T_BUNKER, T_WALL, T_GATE, T_FLAK_CANNON, T_RADAR, T_SHIELD_GEN},   // defense
         };
-        static const char *kNames[CAT_COUNT] = {"FIGHTERS", "SUPPLIES", "UPGRADES", "DEFENSE"};
+        static const char *kNames[CAT_COUNT] = {"FIGHTERS", "SUPPLIES", "SUPPORT", "DEFENSE"};
         static const EType kIcons[CAT_COUNT] = {T_BARRACKS, T_STORAGE, T_ARMORY, T_BUNKER};
         if (buildCat_ < 0) {
             for (int c = 0; c < CAT_COUNT; ++c) {
@@ -248,6 +251,12 @@ void Game::buildButtons() {
             buttons_.push_back({slot(4), A_UNLOAD, T_COUNT, "UNLOAD", std::to_string(riders) + " ABOARD", true,
                                 false});
         }
+        bool layer = false;
+        for (int id: sel_) layer |= ents_[id].type == T_MINELAYER;
+        if (layer) {
+            buttons_.push_back({slot(5), A_LAY_MINE, T_MINE, "LAY MINE", std::to_string(kMineCost) + " ORE", true,
+                                ore_[PLAYER] < kMineCost});
+        }
     }
 }
 
@@ -272,6 +281,15 @@ void Game::doButton(const Button &b) {
         case A_PAUSE:
             paused_ = true;
             surrenderT_ = -10;
+            break;
+        case A_LAY_MINE:
+            for (int id: sel_) {
+                if (Entity *e = ent(id); e && e->owner == PLAYER && e->type == T_MINELAYER) layMine(*e);
+            }
+            break;
+        case A_ORBITAL:
+            mode_ = MODE_STRIKE;
+            message("TAP WHERE THE STRIKE SHOULD LAND");
             break;
         case A_TRAIN: {
             // Queue on whichever selected producer has the shortest queue.
@@ -389,7 +407,8 @@ void Game::doButton(const Button &b) {
             sel_.clear();
             for (int id: live_) {
                 const Entity &e = ents_[id];
-                if (e.alive && e.owner == PLAYER && !isBuilding(e) && e.type != T_WORKER && !inside(e)) {
+                if (e.alive && e.owner == PLAYER && !isBuilding(e) && e.type != T_WORKER && !inside(e) &&
+                    commandable(e.type)) {
                     sel_.push_back(id);
                 }
             }
@@ -530,6 +549,7 @@ int Game::pickEntity(Vec2 w, float tol) const {
     for (int id: live_) {
         const Entity &e = ents_[id];
         if (!e.alive || inside(e)) continue;
+        if (e.owner == PLAYER && !commandable(e.type)) continue;
         bool buildingLike = isBuilding(e);
         if (hostile(e.owner, PLAYER) && !visibleToPlayer(e) && !(buildingLike && e.seen)) continue;
         if (isDeposit(e.type) && (e.cover >= 0 || vis_[idx(e.tx, e.ty)] == 0)) continue;
@@ -568,6 +588,17 @@ void Game::onTap(Vec2 s) {
     }
     if (mode_ == MODE_BOARD) {
         commandBoard(hit);
+        mode_ = MODE_NORMAL;
+        return;
+    }
+    if (mode_ == MODE_STRIKE) {
+        for (int id: sel_) {
+            Entity *u = ent(id);
+            if (u && u->owner == PLAYER && u->type == T_UPLINK && u->charge >= kUplinkCharge) {
+                callStrike(*u, w);
+                break;
+            }
+        }
         mode_ = MODE_NORMAL;
         return;
     }
@@ -648,7 +679,7 @@ void Game::onBoxSelect(Vec2 a, Vec2 b) {
     std::vector<int> picked;
     for (int id: live_) {
         const Entity &e = ents_[id];
-        if (!e.alive || e.owner != PLAYER || isBuilding(e) || inside(e)) continue;
+        if (!e.alive || e.owner != PLAYER || isBuilding(e) || inside(e) || !commandable(e.type)) continue;
         float r = unitRadius(e);
         if (e.pos.x + r >= x0 && e.pos.x - r <= x1 && e.pos.y + r >= y0 && e.pos.y - r <= y1) picked.push_back(id);
     }
@@ -852,6 +883,13 @@ void Game::placementTile(Vec2 w, int &tx, int &ty) const {
 void Game::tryPlaceBuilding(Vec2 w) {
     int tx, ty;
     placementTile(w, tx, ty);
+    if ((placeType_ == T_WALL || placeType_ == T_GATE) && canPlace(placeType_, tx, ty, PLAYER)) {
+        // Walls go down as foundations; stay in placing mode to lay the next one.
+        placeFoundation(placeType_, tx, ty);
+        sfxUi(SFX_PLACE, 0.6f);
+        message("KEEP TAPPING TO LAY MORE - TAP CANCEL WHEN DONE");
+        return;
+    }
     if (!canPlace(placeType_, tx, ty, PLAYER)) {
         if (placeType_ == T_SMELTER) message("SMELTERS GO ON AN ORE DEPOSIT");
         else if (placeType_ == T_REFINERY) message("REFINERIES GO ON CRUDE OIL");

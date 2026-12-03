@@ -48,9 +48,14 @@ static Color spriteColor(char ch, Color tc) {
         case 's': return {170, 120, 90, 255};
         case 'Y': return {255, 200, 60, 255};
         case 'W': return {235, 238, 245, 255};
+        case 'R': return {214, 40, 40, 255};
+        case 'F': return {255, 140, 40, 255};
         default: return {255, 0, 255, 255};
     }
 }
+
+// Opacity for the next sprites drawn (your own hidden infiltrators are drawn see-through).
+static float gSpriteAlpha = 1.f;
 
 // Draws a sprite centered on p. Runs of same-colored pixels in a row become one rect.
 static void drawSprite(Draw2D &d, const Sprite &sp, Vec2 p, float px, bool flip, Color tc, float flash) {
@@ -65,6 +70,7 @@ static void drawSprite(Draw2D &d, const Sprite &sp, Vec2 p, float px, bool flip,
             if (ch != '.') {
                 Color c = spriteColor(ch, tc);
                 if (flash > 0) c = mix(c, kWhite, 0.55f);
+                if (gSpriteAlpha < 1) c = fade(c, gSpriteAlpha);
                 float left = flip ? sp.w - x2 : x;
                 d.rect(x0 + left * px, y0 + y * px, (x2 - x) * px, px, c);
             }
@@ -165,6 +171,35 @@ void Game::drawBuildingShape(Draw2D &d, EType t, int owner, const Rectf &r, floa
         d.rect(c.x - u * 0.3f, c.y - u * 0.2f, u * 0.6f, u * 0.08f, rgba(.08f, .08f, .09f));
         d.rect(c.x - u * 0.3f, c.y + u * 0.12f, u * 0.6f, u * 0.08f, rgba(.08f, .08f, .09f));
         d.rect(c.x - u * 0.12f, c.y - u * 0.06f, u * 0.24f, u * 0.12f, tc);
+        return;
+    }
+    if (t == T_WALL || t == T_GATE) {
+        // Concrete blocks; gates get a team-colored barrier bar across the middle.
+        Color concrete = flash > 0 ? mix(rgba(.5f, .49f, .45f), kWhite, 0.5f) : rgba(.5f, .49f, .45f);
+        d.rect(r.x + u * 0.08f, r.y + u * 0.1f, r.w, r.h, rgba(0, 0, 0, .35f));
+        d.rect(r, shade(concrete, 0.7f));
+        d.rect(r.x + u * 0.08f, r.y + u * 0.08f, r.w - u * 0.16f, r.h - u * 0.22f, concrete);
+        if (t == T_GATE) {
+            d.rect(r.x, c.y - u * 0.1f, r.w, u * 0.2f, tc);
+            for (int k = 0; k < 3; ++k) d.rect(r.x + r.w * (0.12f + 0.3f * k), c.y - u * 0.1f, r.w * 0.12f, u * 0.2f, rgba(.95f, .95f, .9f));
+        } else {
+            d.rect(r.x + u * 0.08f, c.y - u * 0.03f, r.w - u * 0.16f, u * 0.06f, shade(concrete, 0.8f));
+            d.rect(c.x - u * 0.12f, r.y + u * 0.15f, u * 0.24f, u * 0.08f, tc);
+        }
+        return;
+    }
+    if (t == T_FLAK_CANNON) {
+        // A turret with twin barrels angled up at the sky.
+        d.polygon(c + Vec2(u * 0.05f, u * 0.07f), u * 0.46f, 8, kPi / 8, rgba(0, 0, 0, .35f));
+        d.polygon(c, u * 0.46f, 8, kPi / 8, metal);
+        d.polygon(c, u * 0.34f, 8, kPi / 8, dark);
+        Vec2 f = fromAngle(facing), side{-f.y, f.x};
+        for (int k = -1; k <= 1; k += 2) {
+            Vec2 b = c + side * (u * 0.1f * k);
+            d.line(b, b + f * (u * 0.46f) + Vec2(0, -u * 0.12f), u * 0.07f, rgba(.25f, .25f, .28f));
+        }
+        d.circle(c, u * 0.2f, tc, 16);
+        d.circle(c + Vec2(0, -u * 0.04f), u * 0.08f, rgba(1, .85f, .3f), 10);
         return;
     }
     if (t == T_TURRET) {
@@ -279,6 +314,58 @@ void Game::drawBuildingShape(Draw2D &d, EType t, int owner, const Rectf &r, floa
             d.tri({c.x - r.w * 0.3f, c.y + u * 0.1f}, {c.x, c.y - u * 0.18f}, {c.x, c.y + u * 0.05f}, tc);
             d.tri({c.x + r.w * 0.3f, c.y + u * 0.1f}, {c.x, c.y - u * 0.18f}, {c.x, c.y + u * 0.05f}, tc);
             d.circle({c.x, c.y - u * 0.04f}, u * 0.07f, rgba(1, .85f, .3f), 10);
+            break;
+        }
+        case T_RADAR: {
+            // A dish on a mast, sweeping round.
+            d.rect(r.x + u * 0.08f, r.y + u * 0.08f, r.w - u * 0.16f, r.h - u * 0.16f, dark);
+            d.circle(c, u * 0.34f, edge, 20);
+            d.circle(c, u * 0.3f, rgba(.1f, .25f, .15f), 20);
+            Vec2 sweep = fromAngle(realTime_ * 2.f + c.x);
+            d.line(c, c + sweep * (u * 0.3f), u * 0.04f, rgba(.4f, 1, .5f));
+            d.ring(c, u * 0.18f, u * 0.015f, rgba(.3f, .8f, .4f, .6f), 16);
+            d.circle(c, u * 0.07f, tc, 10);
+            break;
+        }
+        case T_HOSPITAL: {
+            // White tent with a red cross.
+            d.rect(r.x + u * 0.06f, r.y + u * 0.06f, r.w - u * 0.12f, r.h - u * 0.12f, rgba(.9f, .9f, .88f));
+            d.rect(r.x + u * 0.06f, r.y + u * 0.06f, r.w - u * 0.12f, u * 0.12f, tc);
+            d.rect(c.x - u * 0.24f, c.y - u * 0.07f, u * 0.48f, u * 0.16f, rgba(.85f, .15f, .15f));
+            d.rect(c.x - u * 0.08f, c.y - u * 0.23f, u * 0.16f, u * 0.48f, rgba(.85f, .15f, .15f));
+            break;
+        }
+        case T_REPAIR_BAY: {
+            // An open bay with a gantry crane and hazard stripes.
+            d.rect(r.x + u * 0.06f, r.y + u * 0.06f, r.w - u * 0.12f, r.h - u * 0.12f, rgba(.16f, .17f, .19f));
+            for (int k = 0; k < 6; ++k) {
+                d.rect(r.x + u * 0.06f + k * (r.w - u * 0.12f) / 6, r.y + r.h - u * 0.2f, (r.w - u * 0.12f) / 12, u * 0.14f,
+                       rgba(1, .8f, .2f));
+            }
+            d.rect(r.x + u * 0.1f, r.y + u * 0.18f, r.w - u * 0.2f, u * 0.08f, dark);
+            float slide = 0.5f + 0.35f * std::sin(realTime_ * 0.8f + c.x);
+            d.rect(r.x + r.w * slide - u * 0.08f, r.y + u * 0.14f, u * 0.16f, u * 0.3f, tc);
+            d.line({r.x + r.w * slide, r.y + u * 0.44f}, {r.x + r.w * slide, c.y + u * 0.15f}, u * 0.03f, edge);
+            break;
+        }
+        case T_SHIELD_GEN: {
+            // A glowing emitter that pulses.
+            float pulse = 0.7f + 0.3f * std::sin(realTime_ * 3 + c.x);
+            d.rect(r.x + u * 0.1f, r.y + u * 0.1f, r.w - u * 0.2f, r.h - u * 0.2f, dark);
+            d.circle(c, u * 0.3f, edge, 20);
+            d.circle(c, u * 0.25f, fade(rgba(.4f, .8f, 1), .5f + .3f * pulse), 20);
+            d.circle(c, u * 0.12f, mix(tc, kWhite, 0.4f * pulse), 14);
+            break;
+        }
+        case T_UPLINK: {
+            // A big satellite dish pointing at the sky.
+            d.rect(r.x + u * 0.06f, r.y + u * 0.06f, r.w - u * 0.12f, r.h - u * 0.12f, dark);
+            d.circle(c + Vec2(u * 0.03f, u * 0.05f), u * 0.4f, rgba(0, 0, 0, .3f), 24);
+            d.circle(c, u * 0.4f, rgba(.75f, .77f, .8f), 24);
+            d.circle(c, u * 0.33f, rgba(.55f, .57f, .62f), 24);
+            d.ring(c, u * 0.22f, u * 0.02f, edge, 20);
+            d.line(c, c + Vec2(u * 0.18f, -u * 0.18f), u * 0.04f, edge);
+            d.circle(c + Vec2(u * 0.18f, -u * 0.18f), u * 0.06f, tc, 10);
             break;
         }
         case T_SMELTER: {
@@ -452,6 +539,24 @@ void Game::renderWorld(Draw2D &d) {
         d.ring(e.pos, kAuraRadius, 1.5f, fade(tc, selected[id] ? .5f : .22f), 40);
     }
 
+    // Shield domes, and the orbital uplink's charge
+    for (int id: live_) {
+        const Entity &e = ents_[id];
+        if (!e.alive || !e.complete || (e.type != T_SHIELD_GEN && e.type != T_UPLINK)) continue;
+        if (e.owner != PLAYER && !visibleToPlayer(e)) continue;
+        if (e.type == T_SHIELD_GEN && inView(e.pos, kShieldRadius)) {
+            float pulse = 0.5f + 0.5f * std::sin(realTime_ * 1.5f + e.pos.x);
+            d.circle(e.pos, kShieldRadius, rgba(.4f, .8f, 1, .05f + .03f * pulse), 48);
+            d.ring(e.pos, kShieldRadius, 2, rgba(.5f, .85f, 1, .25f + .15f * pulse), 48);
+        }
+        if (e.type == T_UPLINK && e.owner == PLAYER && inView(e.pos, 80)) {
+            float k = e.charge / kUplinkCharge, w = 3 * TILE;
+            Vec2 b{e.pos.x - w * 0.5f, e.pos.y + 1.5f * TILE + 6};
+            d.rect(b.x - 1, b.y - 1, w + 2, 7, rgba(0, 0, 0, .8f));
+            d.rect(b.x, b.y, w * k, 5, k >= 1 ? rgba(1, .35f, .25f) : rgba(.4f, .8f, 1));
+        }
+    }
+
     // Units: ground first, then airships over everything
     for (int pass = 0; pass < 2; ++pass)
     for (int id: live_) {
@@ -463,9 +568,17 @@ void Game::renderWorld(Draw2D &d) {
             Color sc = relationColor(e.owner);
             d.ring(e.pos, unitRadius(e) + 4, 2, sc, 20);
         }
+        if (cloaked(e)) gSpriteAlpha = 0.4f;
+        if (e.type == T_HOWITZER && e.deployT >= kDeployTime) {
+            // Stabilizer legs dug into the ground.
+            for (int k = -1; k <= 1; k += 2) {
+                d.line(e.pos + Vec2(k * 10.f, 4), e.pos + Vec2(k * 20.f, 14), 3, rgba(.15f, .15f, .17f));
+            }
+        }
         drawUnitShape(d, e.type, e.owner, e.pos, 1.f, e.facing, e.cargo > 0, e.flash,
                       (int) e.passengers.size());
-        if ((e.type == T_TANK || e.type == T_AIR_TRANSPORT) && !e.passengers.empty()) {
+        gSpriteAlpha = 1.f;
+        if ((e.type == T_TANK || e.type == T_AIR_TRANSPORT || e.type == T_MEDEVAC) && !e.passengers.empty()) {
             // Seat pips: how many soldiers are inside, in rows of up to six.
             const int seats = seatsOf(e), cols = std::min(seats, 6);
             float pw = 5, gap = 2, w = cols * pw + (cols - 1) * gap;
@@ -483,12 +596,30 @@ void Game::renderWorld(Draw2D &d) {
         const Entity *tgt = ent(s.target);
         Vec2 to = tgt && !isBuilding(*tgt) ? tgt->pos : s.to;
         Vec2 p = lerp(s.from, to, s.t / s.dur);
-        if (s.splash > 0) {
+        if (s.bomb) {
+            // A planted charge: only its owner's team sees it blinking.
+            if (teamOf(s.owner) == pl_[PLAYER].team && std::fmod(s.t, 0.5f) < 0.25f) d.circle(s.to, 4, rgba(1, .2f, .15f), 8);
+        } else if (s.air) {
+            d.circle(p, 3, rgba(.95f, .9f, .75f), 6);
+        } else if (s.splash > 0) {
             d.circle(p, 4, rgba(1, .85f, .5f), 8);
+        } else if (ent(s.attacker) && ents_[s.attacker].type == T_ROCKET) {
+            Vec2 dir = normalize(to - s.from);
+            d.line(p - dir * 14, p - dir * 4, 3, rgba(.8f, .8f, .8f, .5f));
+            d.line(p - dir * 5, p, 3, rgba(1, .6f, .2f));
         } else {
             Vec2 dir = normalize(to - s.from);
             d.line(p - dir * 10, p, 3, rgba(.6f, .9f, 1));
         }
+    }
+
+    for (const Strike &s: strikes_) {
+        float left = kStrikeDelay - s.t, pulse = 0.5f + 0.5f * std::sin(realTime_ * 12);
+        d.circle(s.p, kStrikeRadius, rgba(1, .2f, .15f, .08f + .06f * pulse), 40);
+        d.ring(s.p, kStrikeRadius, 3, rgba(1, .3f, .2f, .6f + .4f * pulse), 40);
+        d.ring(s.p, kStrikeRadius * (left / kStrikeDelay), 2, rgba(1, .6f, .3f, .8f), 40);
+        d.line(s.p + Vec2(-14, 0), s.p + Vec2(14, 0), 2, rgba(1, .3f, .2f));
+        d.line(s.p + Vec2(0, -14), s.p + Vec2(0, 14), 2, rgba(1, .3f, .2f));
     }
 
     // Effects
@@ -688,6 +819,9 @@ void Game::renderHud(Draw2D &d) {
     } else if (mode_ == MODE_BOARD) {
         d.textCentered("BOARD: TAP ONE OF YOUR TANKS, ROVERS OR BUNKERS", screenW_ * 0.5f, panelY_ - 26 * u, 2 * u,
                        rgba(.5f, 1, .6f, .9f));
+    } else if (mode_ == MODE_STRIKE) {
+        d.textCentered("ORBITAL STRIKE: TAP ANYWHERE ON THE MAP - IT HITS EVERYONE IN THE BLAST", screenW_ * 0.5f,
+                       panelY_ - 26 * u, 2 * u, rgba(1, .45f, .35f, .95f));
     }
 
     // Box selection
@@ -734,6 +868,8 @@ void Game::renderHud(Draw2D &d) {
             case A_TRAIN:
             case A_BUILD:
             case A_FORTIFY:
+            case A_LAY_MINE:
+            case A_ORBITAL:
                 drawIcon(d, b.param, PLAYER, ic, is);
                 if (b.action == A_FORTIFY) {
                     Color c = rgba(1, .85f, .3f);
@@ -949,7 +1085,30 @@ void Game::renderSelectionInfo(Draw2D &d) {
                 d.text(status, tx, ly, 1.7f * u, rgba(.5f, .9f, 1));
                 ly += 22 * u;
             }
-            if (e.type == T_AIR_HEAVY) {
+            static const struct { EType t; const char *note; } kNotes[] = {
+                {T_ROCKET, "3X DAMAGE VS VEHICLES AND AIRSHIPS"},
+                {T_MEDIC, "HEALS NEARBY SOLDIERS AND WORKERS"},
+                {T_FLAMER, "SPLASH - BURNS SOLDIERS AND BUNKERS"},
+                {T_INFILTRATOR, "HIDES WHEN STILL - ATTACK A BUILDING TO PLANT A CHARGE"},
+                {T_HOWITZER, "LONG RANGE - MUST STOP TO FIRE - NOT UP CLOSE"},
+                {T_FLAK, "ANTI-AIR ONLY - BURSTS HIT GROUPS"},
+                {T_REPAIR_RIG, "REPAIRS VEHICLES AND BUILDINGS FOR ORE"},
+                {T_MINELAYER, "LAYS HIDDEN MINES (20 ORE EACH)"},
+                {T_INTERCEPTOR, "FAST - HITS AIRSHIPS ONLY"},
+                {T_DIRIGIBLE, "BOMBARDS STRUCTURES FROM LONG RANGE"},
+                {T_TENDER, "LAUNCHES UP TO 4 ATTACK DRONES"},
+                {T_DRONE, "FOLLOWS ITS TENDER"},
+                {T_MINE, "HIDDEN - EXPLODES UNDER ENEMY GROUND UNITS"},
+            };
+            const char *note = nullptr;
+            for (const auto &n: kNotes) {
+                if (n.t == e.type) note = n.note;
+            }
+            if (e.type == T_INFILTRATOR && cloaked(e)) note = "HIDDEN";
+            if (e.type == T_HOWITZER) note = e.deployT >= kDeployTime ? "DEPLOYED - READY TO FIRE" : note;
+            if (note) {
+                d.text(note, tx, ly, 1.5f * u, rgba(1, .85f, .4f));
+            } else if (e.type == T_AIR_HEAVY) {
                 d.text("BOMBS GROUND TARGETS ONLY", tx, ly, 1.5f * u, rgba(1, .85f, .4f));
             } else if (e.type == T_AIR_LIGHT) {
                 d.text("HITS AIR AND GROUND", tx, ly, 1.5f * u, rgba(1, .85f, .4f));
@@ -962,6 +1121,7 @@ void Game::renderSelectionInfo(Draw2D &d) {
                                     std::to_string(seatsOf(e));
                 if (e.type == T_ROVER) seats += " - THEY FIRE FROM INSIDE";
                 if (e.type == T_AIR_TRANSPORT) seats += " - SOLDIERS OR WORKERS";
+                if (e.type == T_MEDEVAC) seats += " - HEALS THEM";
                 d.text(seats, tx, ly, 1.5f * u, rgba(.45f, .95f, .55f));
             }
             return;
@@ -974,6 +1134,26 @@ void Game::renderSelectionInfo(Draw2D &d) {
         if (td.damage > 0 || e.kills > 0) {
             d.text("KILLS " + std::to_string(e.kills), tx + tw - Draw2D::textWidth("KILLS " + std::to_string(e.kills), 1.7f * u),
                    tyy + 16 * u, 1.7f * u, e.kills > 0 ? rgba(1, .8f, .3f) : dim);
+        }
+        {
+            const char *bnote = e.type == T_WALL ? "BLOCKS ALL GROUND UNITS"
+                              : e.type == T_GATE ? "OPENS FOR YOUR TEAM ONLY"
+                              : e.type == T_FLAK_CANNON ? "ANTI-AIR ONLY - BURSTS HIT GROUPS"
+                              : e.type == T_RADAR ? "SEES FAR - REVEALS HIDDEN UNITS AND MINES"
+                              : e.type == T_HOSPITAL ? "HEALS SOLDIERS AND WORKERS NEARBY"
+                              : e.type == T_REPAIR_BAY ? "REPAIRS VEHICLES AND AIRSHIPS NEARBY"
+                              : e.type == T_SHIELD_GEN ? "NEARBY STRUCTURES TAKE 40% LESS DAMAGE"
+                              : nullptr;
+            if (bnote) {
+                d.text(bnote, tx, ly, 1.6f * u, rgba(1, .85f, .4f));
+                ly += 22 * u;
+            }
+            if (e.type == T_UPLINK) {
+                bool ready = e.charge >= kUplinkCharge;
+                d.text(ready ? "STRIKE READY" : "CHARGING " + std::to_string((int) (100 * e.charge / kUplinkCharge)) + "%", tx, ly,
+                       1.7f * u, ready ? rgba(1, .4f, .3f) : rgba(.5f, .9f, 1));
+                ly += 22 * u;
+            }
         }
         if (td.supplyProvided > 0) {
             d.text("PROVIDES " + std::to_string(td.supplyProvided) + " SUPPLY", tx, ly, 1.7f * u, dim);

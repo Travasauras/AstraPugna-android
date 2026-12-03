@@ -56,7 +56,8 @@ void Game::aiThink(int me) {
 
     // ----- Census
     Vec2 home = startHome(P.corner);
-    std::vector<int> hqs, workers, army, incomplete, producers, refineries, bunkers;
+    std::vector<int> hqs, workers, army, incomplete, producers, refineries, bunkers, uplinks;
+    int mines = 0;
     int count[T_COUNT] = {}, pending[T_COUNT] = {};
     int buildings = 0;
     for (int id: live_) {
@@ -67,7 +68,8 @@ void Game::aiThink(int me) {
             if (e.order == O_BUILD) pending[e.buildType]++;
         } else if (!isBuilding(e)) {
             count[e.type]++;
-            if (!inside(e)) army.push_back(id);
+            mines += e.type == T_MINE;
+            if (!inside(e) && commandable(e.type)) army.push_back(id);
         } else {
             buildings++;
             count[e.type]++;
@@ -77,6 +79,7 @@ void Game::aiThink(int me) {
             else if (isOilSite(e, me)) refineries.push_back(id);
             else if (e.type == T_BARRACKS || e.type == T_FACTORY || e.type == T_AIRFIELD) producers.push_back(id);
             else if (e.type == T_BUNKER) bunkers.push_back(id);
+            else if (e.type == T_UPLINK) uplinks.push_back(id);
         }
     }
     int hq = nearestHQ(me, home);
@@ -107,10 +110,15 @@ void Game::aiThink(int me) {
         if (isBuilding(e) ? (e.seenBy & (1 << myTeam)) != 0 : visibleTo(myTeam, e)) seenNow[e.type]++;
     }
     for (int t = 0; t < T_COUNT; ++t) B.intel[t] = std::max(B.intel[t] * 0.995f, (float) seenNow[t]);
-    const float eInf = B.intel[T_GRUNT] + B.intel[T_SNIPER] + B.intel[T_OFFICER];
-    const float eArmor = B.intel[T_TANK] + B.intel[T_ROVER];
-    const float eAir = B.intel[T_AIR_LIGHT] + B.intel[T_AIR_HEAVY] + 0.5f * B.intel[T_AIR_TRANSPORT];
-    const float eDef = B.intel[T_TURRET] + B.intel[T_BUNKER];
+    const float eInf = B.intel[T_GRUNT] + B.intel[T_SNIPER] + B.intel[T_OFFICER] + B.intel[T_ROCKET] +
+                       B.intel[T_FLAMER] + 0.5f * (B.intel[T_MEDIC] + B.intel[T_INFILTRATOR]);
+    const float eArmor = B.intel[T_TANK] + B.intel[T_ROVER] + B.intel[T_HOWITZER] + 0.7f * B.intel[T_FLAK] +
+                         0.5f * (B.intel[T_REPAIR_RIG] + B.intel[T_MINELAYER]);
+    const float eAir = B.intel[T_AIR_LIGHT] + B.intel[T_AIR_HEAVY] + 0.5f * B.intel[T_AIR_TRANSPORT] +
+                       B.intel[T_INTERCEPTOR] + 2 * B.intel[T_DIRIGIBLE] + B.intel[T_TENDER] + 0.5f * B.intel[T_MEDEVAC];
+    const float eDef = B.intel[T_TURRET] + B.intel[T_BUNKER] + B.intel[T_FLAK_CANNON] + 0.5f * B.intel[T_WALL] / 4 +
+                       B.intel[T_SHIELD_GEN];
+    const float eSneaky = B.intel[T_INFILTRATOR];
     const float eTotal = eInf + eArmor + eAir + eDef + 1;
     // Soldiers shoot airships down; tanks shred infantry and defenses; gunships beat tanks (which
     // can't aim up) and fly over walls.
@@ -280,6 +288,19 @@ void Game::aiThink(int me) {
                    }
                    return false;
                }()) {
+    } else if (hasBarracks && eAir > 2.5f && want(T_FLAK_CANNON) < std::min(4, 1 + (int) (eAir / 4))) {
+        aiBuild(me, T_FLAK_CANNON, home);
+    } else if (hasFactory && want(T_RADAR) < 1 && (eSneaky > 0.5f || gameTime_ > 480)) {
+        aiBuild(me, T_RADAR, home);
+    } else if (hasBarracks && want(T_HOSPITAL) < 1 && wInf > 0.35f && gameTime_ > 420 && fuel_[me] > 150) {
+        aiBuild(me, T_HOSPITAL, home);
+    } else if (hasFactory && want(T_REPAIR_BAY) < 1 && (wArmor + wAir) > 0.5f && gameTime_ > 480 && fuel_[me] > 150) {
+        aiBuild(me, T_REPAIR_BAY, home);
+    } else if (hasComplete(me, T_MACHINE_SHOP) && want(T_SHIELD_GEN) < (B.defense > 0.6f ? 2 : 1) &&
+               (B.defense > 0.55f || fuel_[me] > 500) && gameTime_ > 540) {
+        aiBuild(me, T_SHIELD_GEN, home);
+    } else if (hasComplete(me, T_SKY_DOCK) && want(T_UPLINK) < 1 && fuel_[me] > 600 && gameTime_ > 840 && difficulty >= D_NORMAL) {
+        aiBuild(me, T_UPLINK, home);
     } else {
         wantBuilding = false;
     }
@@ -294,19 +315,69 @@ void Game::aiThink(int me) {
         if (b.queue.size() >= 2 || weightOf(b.type) < 0.05f) continue;
         EType u = T_TANK;
         if (b.type == T_FACTORY && landlocked) continue;   // tanks can't leave the island
+        const int nInf = count[T_GRUNT] + count[T_SNIPER] + count[T_OFFICER] + count[T_ROCKET] + count[T_FLAMER];
+        const int nVeh = count[T_TANK] + count[T_ROVER] + count[T_HOWITZER] + count[T_FLAK];
+        const int nAir = count[T_AIR_LIGHT] + count[T_AIR_HEAVY] + count[T_INTERCEPTOR] + count[T_DIRIGIBLE] + count[T_TENDER];
+        const float airShare = eAir / eTotal, armorShare = eArmor / eTotal, infShare = eInf / eTotal, defShare = eDef / eTotal;
+        auto ok = [&](EType t) { return kTypes[t].requires == T_COUNT || hasComplete(me, kTypes[t].requires); };
         if (b.type == T_AIRFIELD) {
             u = count[T_AIR_SCOUT] < 1 ? T_AIR_SCOUT : (rng_.f() < lightShare ? T_AIR_LIGHT : T_AIR_HEAVY);
+            float roll = rng_.f();
+            if (count[T_AIR_SCOUT] >= 1) {
+                if (airShare > 0.2f && roll < airShare * 0.8f) u = T_INTERCEPTOR;   // hunt their airships
+                else if (ok(T_DIRIGIBLE) && fuel_[me] > 450 && defShare > 0.1f && count[T_DIRIGIBLE] < 2 && roll < 0.35f) u = T_DIRIGIBLE;
+                else if (ok(T_TENDER) && count[T_TENDER] < 1 + (B.style == S_AIR_FORCE) && roll > 0.8f) u = T_TENDER;
+                else if (landlocked && count[T_MEDEVAC] < 1 && nInf > 4 && roll > 0.7f) u = T_MEDEVAC;
+            }
         } else if (b.type == T_BARRACKS) {
             int wantOfficers = 1 + difficulty / 2;
             u = T_GRUNT;
+            float roll = rng_.f();
             if (hasFactory && count[T_OFFICER] < wantOfficers) u = T_OFFICER;
-            else if (rng_.f() < 0.25f + 0.2f * (eArmor / eTotal)) u = T_SNIPER;
+            else if (count[T_MEDIC] < nInf / 8) u = T_MEDIC;
+            else if (roll < 0.15f + 0.6f * (armorShare + airShare) * 0.5f) u = T_ROCKET;   // anti-armor / anti-air
+            else if (roll < 0.35f + 0.4f * (infShare + defShare) * 0.5f && roll > 0.2f) u = T_FLAMER;
+            else if (ok(T_INFILTRATOR) && B.style == S_RAIDER && count[T_INFILTRATOR] < 2 && roll > 0.85f) u = T_INFILTRATOR;
+            else if (roll < 0.25f + 0.2f * armorShare) u = T_SNIPER;
+        } else if (b.type == T_FACTORY) {
+            float roll = rng_.f();
+            if (airShare > 0.2f && count[T_FLAK] < 1 + nVeh / 3 && roll < 0.5f) u = T_FLAK;
+            else if (ok(T_HOWITZER) && defShare > 0.08f && count[T_HOWITZER] < 1 + nVeh / 4 && roll < 0.6f) u = T_HOWITZER;
+            else if (nVeh >= 5 && count[T_REPAIR_RIG] < 1 + nVeh / 8) u = T_REPAIR_RIG;
+            else if (ok(T_MINELAYER) && count[T_MINELAYER] < 1 && B.defense > 0.45f && roll > 0.75f) u = T_MINELAYER;
         }
+        (void) nAir;
         if (b.type == T_BARRACKS && fuel_[me] < kTypes[u].fuel) u = T_GRUNT;   // grunts need no fuel
+        if (!ok(u)) u = b.type == T_BARRACKS ? T_GRUNT : b.type == T_FACTORY ? T_TANK : T_AIR_LIGHT;
         if (ore_[me] - reserve >= kTypes[u].cost && fuel_[me] >= kTypes[u].fuel) tryTrain(b, u);
     }
 
     aiUpgradesAndRepairs(me, workers, hqs, wInf, wArmor, wAir, landlocked);
+
+    for (int up: uplinks) {
+        Entity &ul = ents_[up];
+        if (ul.charge < kUplinkCharge) continue;
+        int best = -1, bestScore = 2;
+        for (int id: live_) {
+            const Entity &t = ents_[id];
+            if (!t.alive || !isBuilding(t) || !hostile(me, t.owner) || !(t.seenBy & (1 << myTeam))) continue;
+            int score = 0;
+            for (int j: live_) {
+                const Entity &o = ents_[j];
+                if (!o.alive || o.owner < 0 || distSq(o.pos, t.pos) > kStrikeRadius * kStrikeRadius) continue;
+                if (hostile(me, o.owner) && (isBuilding(o) ? (o.seenBy & (1 << myTeam)) != 0 : visibleTo(myTeam, o))) {
+                    score += isBuilding(o) ? 2 : 1;
+                } else if (allied(me, o.owner)) {
+                    score -= 3;   // don't hit our own side
+                }
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = id;
+            }
+        }
+        if (best >= 0) callStrike(ul, ents_[best].pos);
+    }
 
     // ----- Military
     Vec2 center{mapW_ * TILE * 0.5f, mapH_ * TILE * 0.5f};
@@ -361,6 +432,26 @@ void Game::aiThink(int me) {
         if (u.type == T_AIR_SCOUT) {
             if (u.order == O_IDLE) orderMove(u, scoutTarget(u.pos), false);
         } else if (u.type == T_AIR_TRANSPORT || raiding(id)) {
+            continue;
+        } else if (u.type == T_MINELAYER) {
+            // Seed mines on the approaches to the base, a few at a time.
+            if (u.order == O_IDLE) {
+                if (mines < 10 && u.cd <= 0 && ore_[me] > 150 && dist(u.pos, rally) < 9 * TILE) {
+                    layMine(u);
+                    ++mines;
+                }
+                if (u.cd > 0 || mines >= 10 || dist(u.pos, rally) > 9 * TILE) {
+                    Vec2 spot = rally + fromAngle(rng_.range(0, 2 * kPi)) * (rng_.range(2, 8) * TILE);
+                    if (reachable(u.pos, spot)) orderMove(u, spot, false);
+                }
+            }
+            continue;
+        } else if (u.type == T_INFILTRATOR) {
+            // Slip into an enemy base and plant charges on whatever is there.
+            if (u.order == O_IDLE && u.cd <= 0) {
+                int target = nearestHostileBuilding(u.pos, false);
+                if (target >= 0 && reachable(u.pos, ents_[target].pos)) orderAttack(u, target);
+            }
             continue;
         } else if (!landlocked || isAir(u.type)) {
             strike.push_back(id);

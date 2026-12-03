@@ -53,7 +53,7 @@ inline float midiHz(float n) { return 440.f * std::pow(2.f, (n - 69.f) / 12.f); 
 // ---------------------------------------------------------------------------------------------
 
 std::vector<float> gBuf[SFX_COUNT];
-const int kMaxSame[SFX_COUNT] = {8, 4, 4, 5, 5, 3, 2, 2, 2, 2, 1, 2, 1, 1, 1};
+const int kMaxSame[SFX_COUNT] = {8, 4, 4, 5, 5, 3, 2, 2, 2, 2, 1, 2, 1, 1, 1, 4, 3, 5, 1};
 
 template<class F>
 void render(Sfx s, float seconds, float gain, F f) {
@@ -169,6 +169,52 @@ void buildSfx() {
         float gate = u < 0.42f ? std::fmin(1.f, u / 0.01f) * std::fmin(1.f, (0.42f - u) / 0.02f) : 0.f;
         float saw = std::fmod(ph / kTau, 1.f) * 2 - 1;
         return (std::tanh(2.f * std::sin(ph)) * 0.7f + saw * 0.3f) * gate;
+    });
+    // Rocket: a hiss of exhaust rising in pitch, with a thump at launch.
+    lp = 0;
+    ph = 0;
+    render(SFX_ROCKET, 0.45f, 0.4f, [&](float t) {
+        float n = noise();
+        lp += onePole(900 + 2600 * t, R) * (n - lp);
+        ph += kTau * (90 - 60 * t) / R;
+        float attack = std::fmin(1.f, t / 0.004f);
+        return attack * (lp * 2.2f * std::exp(-t / 0.2f) + std::sin(ph) * std::exp(-t / 0.05f));
+    });
+    // Flamer: a short roaring gust.
+    lp = 0;
+    lp2 = 0;
+    render(SFX_FLAME, 0.4f, 0.3f, [&](float t) {
+        float n = noise();
+        lp += onePole(700, R) * (n - lp);
+        lp2 += onePole(180, R) * (n - lp2);
+        float env = std::fmin(1.f, t / 0.03f) * std::exp(-t / 0.18f);
+        return (lp * 2.5f + lp2 * 4.f) * env * (0.8f + 0.2f * std::sin(kTau * 23 * t));
+    });
+    // Flak: a hard pop in the sky.
+    lp = 0;
+    render(SFX_FLAK, 0.3f, 0.35f, [&](float t) {
+        float n = noise();
+        lp += onePole(2200, R) * (n - lp);
+        return (lp * 2.f * std::exp(-t / 0.035f) + std::sin(kTau * 140 * t) * 0.6f * std::exp(-t / 0.05f)) *
+               std::fmin(1.f, t / 0.001f);
+    });
+    // Orbital strike: a rising whine, then a huge low blast.
+    lp = 0;
+    ph = 0;
+    render(SFX_ORBITAL, 2.6f, 0.9f, [&](float t) {
+        float s = 0;
+        if (t < 0.5f) {
+            ph += kTau * (800 + 2400 * t) / R;
+            s += std::sin(ph) * 0.3f * (t / 0.5f);
+        }
+        if (t >= 0.45f) {
+            float u = t - 0.45f;
+            float n = noise();
+            lp += onePole(60 + 900 * std::exp(-u * 2.f), R) * (n - lp);
+            s += (lp * 4.f + std::sin(kTau * (30 + 25 * std::exp(-u * 4)) * u) * 1.2f) * std::exp(-u / 0.7f) *
+                 std::fmin(1.f, u / 0.004f);
+        }
+        return s;
     });
     // Ally under attack: a lower two-note horn, so you can tell it apart.
     render(SFX_ALLY_ALERT, 1.0f, 0.34f, [&](float t) {

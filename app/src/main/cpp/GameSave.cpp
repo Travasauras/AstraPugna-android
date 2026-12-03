@@ -14,7 +14,7 @@
 namespace {
 
 constexpr uint32_t kMagic = 0x56535041;   // "APSV"
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;
 
 struct Writer {
     std::vector<uint8_t> buf;
@@ -78,6 +78,7 @@ void io(A &a, Entity &e) {
     a(e.tx), a(e.ty), a(e.complete), a(e.progress), a(e.builder), a(e.queue), a(e.trainT), a(e.level);
     a(e.upgrading), a(e.research), a(e.upgradeTime), a(e.hasRally), a(e.rally), a(e.rallyTarget);
     a(e.seen), a(e.seenBy), a(e.amount), a(e.miner), a(e.miner2), a(e.cover), a(e.deposit), a(e.kills);
+    a(e.stealthT), a(e.deployT), a(e.healT), a(e.charge), a(e.parent);
 }
 
 template<class A>
@@ -115,7 +116,7 @@ void Game::serialize(A &a) {
         a(p.aiTimer), a(p.aiIncome), a(p.aiBank), a(p.aiFuelBank), a(p.aiFirstAttack), a(p.aiWaveStart);
         a(p.aiWaveSize), a(p.aiWave), a(p.aiAttacking), a(p.brain);
     }
-    a(shots_), a(fogTimer_);
+    a(shots_), a(fogTimer_), a(strikes_);
     a(stats_);
     for (auto &h: armyHist_) a(h);
     for (auto &s: squads_) a(s);
@@ -165,6 +166,7 @@ bool Game::loadMatch() {
     bool sane = r.ok && r.p == r.end && mapW_ > 0 && mapH_ > 0 && (int) terrain_.size() == N &&
                 (int) occ_.size() == N && (int) vis_.size() == N && (int) region_.size() == N;
     for (auto &v: teamVis_) sane = sane && (int) v.size() == N;
+    for (auto &v: teamDet_) v.assign(N, 0);   // rebuilt by the fog pass below
     if (!sane) {
         // Corrupt: drop it and leave the half-loaded state behind on the title screen.
         deleteSave();
